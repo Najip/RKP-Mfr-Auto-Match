@@ -36,13 +36,6 @@ constexpr const char *kDetectorPackages[] = {
     "com.zhenxi.hunter",
 };
 
-// Attestation consistency verifiers compare Build.MANUFACTURER with the value
-// attested by the keystore. The global prop follows the keybox, but OMK attests
-// its own configured identity, so these apps must see the real manufacturer.
-constexpr const char *kStockIdentityPackages[] = {
-    "com.lingqing.trustattestor",
-};
-
 // Action returned by companion:
 // 0 = do nothing (dlclose immediately)
 // 1 = stealth Java Build.MANUFACTURER set + dlclose (zero maps left behind)
@@ -187,14 +180,6 @@ static bool is_detector_package(const char *proc_name) {
     return false;
 }
 
-static bool is_stock_identity_package(const char *proc_name) {
-    if (!proc_name || proc_name[0] == '\0') return false;
-    for (const char *pkg : kStockIdentityPackages) {
-        if (pkg_matches(proc_name, pkg)) return true;
-    }
-    return false;
-}
-
 static bool read_single_line(const char *path, char *out, size_t out_sz) {
     FILE *fp = fopen(path, "r");
     if (!fp) return false;
@@ -261,7 +246,7 @@ static void companion_handler(int fd) {
     }
 
     bool is_cam = is_camera_package(proc_name);
-    bool is_wl = is_user_whitelisted(proc_name) || is_stock_identity_package(proc_name);
+    bool is_wl = is_user_whitelisted(proc_name);
     bool is_detector = is_detector_package(proc_name);
 
     if (stock_global) {

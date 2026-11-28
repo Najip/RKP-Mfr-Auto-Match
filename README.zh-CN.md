@@ -39,7 +39,6 @@
 - **Pixel 相机**：仅当真实 Pixel 相机（`com.google.android.GoogleCamera`）安装在真正的 Google Pixel 或基于 Pixel 的 ROM 上时，才恢复原始厂商（`Build.MANUFACTURER` + native 属性），以避免崩溃。GCam 移植版和 OEM 相机不做处理。
 - **用户白名单应用**：在 WebUI **应用** 页开启的应用（保存在 `/data/adb/rkp_mfr_auto.exclude`）会通过隐蔽的 Java `Build.MANUFACTURER` 恢复，并立即调用 `DLCLOSE_MODULE_LIBRARY`，因此 `/proc/self/maps` 中不会残留常驻的 PLT hook 或 `.so` 映射。
 - **检测器应用**：Duck Detector、Key Attestation、Momo 等已知检测器会在自身进程内拿到 keybox 厂商（`Build.MANUFACTURER` 和 `Build.MANUFACTURER_FOR_ATTESTATION`），随后立即卸载，因此即使全局认证 ID 属性跟随 OMK，它们的 RKP 厂商检查仍会看到一致的值。
-- **认证一致性检查器**：Trust Attestor 这类应用会始终在自身进程内拿到真实原始厂商。它们会把 `Build.MANUFACTURER` 与 keystore 证书里认证的值比较，因此必须看到与 OMK 认证一致的身份；现在无需手动加入 WebUI 白名单即可正常工作。
 - 在 KSU / APatch / Magisk 模块页面更新描述，显示检测到的密钥库模块、Zygisk 后端和 RKP 状态。
 
 使用 **Oh My Keymint** 时，认证 ID 属性（`ro.product.manufacturer_for_attestation`）会对齐 OMK `config.toml [device] manufacturer`，而不是 keybox 的 `map[3]`。OMK 会用该文件校验 keystore2 请求的认证 ID；如果发送 keybox 厂商，密钥生成会以 `CANNOT_ATTEST_IDS` 失败，Play Integrity 掉到 BASIC。全局 `ro.product.manufacturer` 仍然跟随 `map[3]`，两者不一致时 WebUI 会同时显示并给出说明。
