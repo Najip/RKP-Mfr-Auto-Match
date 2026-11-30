@@ -435,6 +435,46 @@ omk_attest_manufacturer() {
   ' "$cfg" 2>/dev/null
 }
 
+# OPlus brands whose ROM exposes ro.vendor.oplus.regionmark. When the keybox
+# turns a non-OPlus device into one of these, detectors expect the property too.
+is_oplus_mfr() {
+  case "$1" in
+    OnePlus|oneplus|ONEPLUS|OPPO|oppo|Oppo|realme|Realme|REALME|oplus|OPlus) return 0 ;;
+  esac
+  return 1
+}
+
+# Pick an OPlus regionmark that matches the device's real region. Only used when
+# the property is absent; a stock OPlus value is never overwritten.
+derive_oplus_regionmark() {
+  reg=$(getprop ro.miui.region 2>/dev/null)
+  [ -n "$reg" ] || reg=$(getprop ro.oplus.region 2>/dev/null)
+  case "$reg" in
+    CN) echo CN; return 0 ;;
+    IN) echo IN; return 0 ;;
+    EU|GL) echo EUEX; return 0 ;;
+    RU) echo RU; return 0 ;;
+    TR) echo TR; return 0 ;;
+    ID) echo ID; return 0 ;;
+    MY) echo MY; return 0 ;;
+    TH) echo TH; return 0 ;;
+    VN) echo VN; return 0 ;;
+    PH) echo PH; return 0 ;;
+    SG) echo SG; return 0 ;;
+    TW) echo TW; return 0 ;;
+    JP) echo JP; return 0 ;;
+    KR) echo KR; return 0 ;;
+  esac
+  fp=$(getprop ro.build.fingerprint 2>/dev/null)
+  case "$fp" in
+    *CNXM*|*CN*) echo CN ;;
+    *INXM*|*IN*) echo IN ;;
+    *EUXM*|*EAA*|*EU*) echo EUEX ;;
+    *MIXM*|*MI*) echo EUEX ;;
+    *) echo EUEX ;;
+  esac
+}
+
 # Variant of the shared tricky_store id (TrickyStore, OSS, TEESimulator-RS).
 ks_tricky_variant() {
   d="$1"
@@ -979,6 +1019,7 @@ emit_diag_log() {
     echo "CUR_MFR=$(getprop ro.product.manufacturer 2>/dev/null)"
     echo "CUR_VENDOR_MFR=$(getprop ro.product.vendor.manufacturer 2>/dev/null)"
     echo "CUR_ATTEST_MFR=$(getprop ro.product.manufacturer_for_attestation 2>/dev/null)"
+    echo "CUR_REGIONMARK=$(getprop ro.vendor.oplus.regionmark 2>/dev/null)"
     echo "SPOOF_VENDOR_MFR=$SPOOF_VENDOR_MFR"
     echo "STOCK_GLOBAL_MFR=$STOCK_GLOBAL_MFR"
     echo "DEBUG_LOG=$DEBUG_LOG"
@@ -1490,6 +1531,21 @@ if [ -n "$RP" ]; then
   if [ "$SPOOF_VENDOR_MFR" = "1" ]; then
     CUR_V=$(getprop ro.product.vendor.manufacturer 2>/dev/null)
     [ "$CUR_V" != "$MFR" ] && "$RP" -n ro.product.vendor.manufacturer "$MFR"
+  fi
+  # A non-OPlus ROM has no OPlus region marker. Once the keybox makes the
+  # device claim an OPlus manufacturer, cross-checks flag the missing property,
+  # so provide a region-consistent value without touching a stock one.
+  if [ "$STOCK_GLOBAL_MFR" = "0" ] && is_oplus_mfr "$MFR"; then
+    CUR_RM=$(getprop ro.vendor.oplus.regionmark 2>/dev/null)
+    case "$CUR_RM" in
+      ""|unknown)
+        OPLUS_RM=$(derive_oplus_regionmark)
+        if [ -n "$OPLUS_RM" ]; then
+          "$RP" -n ro.vendor.oplus.regionmark "$OPLUS_RM"
+          dlog "apply oplus_regionmark=$OPLUS_RM"
+        fi
+        ;;
+    esac
   fi
 fi
 

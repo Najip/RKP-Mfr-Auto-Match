@@ -43,6 +43,8 @@
 
 使用 **Oh My Keymint** 时，认证 ID 属性（`ro.product.manufacturer_for_attestation`）会对齐 OMK `config.toml [device] manufacturer`，而不是 keybox 的 `map[3]`。OMK 会用该文件校验 keystore2 请求的认证 ID；如果发送 keybox 厂商，密钥生成会以 `CANNOT_ATTEST_IDS` 失败，Play Integrity 掉到 BASIC。全局 `ro.product.manufacturer` 仍然跟随 `map[3]`，两者不一致时 WebUI 会同时显示并给出说明。
 
+当非 OPlus ROM 使用 OPlus 厂商（OnePlus、OPPO、realme）的 keybox 时，如果系统缺少 `ro.vendor.oplus.regionmark`，模块会根据 `ro.miui.region` 或构建指纹补一个匹配的区域值（`CN`、`IN`、`EUEX` 等）。系统已有的值不会被覆盖，避免 OPlus 身份交叉检查因缺少区域属性而报警。
+
 如果密钥库不是 RKP（没有 `map[3]`），或手机已经匹配，则不会修改任何内容。
 
 ## 安装与热安装
