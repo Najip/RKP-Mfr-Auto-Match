@@ -793,10 +793,6 @@
           <span class="kv-key">ro.product.manufacturer_for_attestation</span>
           <span class="kv-val" id="propAttestMfr">-</span>
         </div>
-        <div class="kv-row">
-          <span class="kv-key">ro.vendor.oplus.regionmark</span>
-          <span class="kv-val" id="propRegionmark">-</span>
-        </div>
       </div>
 
       <div class="card">
@@ -1576,7 +1572,6 @@
       var curMfr = data.CUR_MFR || t("common.empty");
       var curVendor = data.CUR_VENDOR_MFR || t("common.empty");
       var curAttest = data.CUR_ATTEST_MFR || t("common.empty");
-      var curRegionmark = data.CUR_REGIONMARK || t("common.empty");
       var debugLog = data.DEBUG_LOG === "1";
       bootDebugLog = data.BOOT_DEBUG_LOG === "1";
       var zygiskBackend = data.ZYGISK_BACKEND || "";
@@ -1605,7 +1600,6 @@
       document.getElementById("propMfr").textContent = curMfr;
       document.getElementById("propVendorMfr").textContent = curVendor;
       document.getElementById("propAttestMfr").textContent = curAttest;
-      document.getElementById("propRegionmark").textContent = curRegionmark;
       document.getElementById("bootLog").textContent = data.LAST_LOG || "-";
       document.getElementById("debugLogToggle").checked = debugLog;
       syncDebugUiState();
