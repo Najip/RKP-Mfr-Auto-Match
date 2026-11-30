@@ -428,10 +428,24 @@ valid_mfr() {
 omk_attest_manufacturer() {
   cfg="/data/misc/keystore/omk/config.toml"
   [ -f "$cfg" ] || return 1
-  awk -F'"' '
-    /^[ \t]*\[device\][ \t]*$/ { d = 1; next }
+  awk '
+    /^[ \t]*\[[ \t]*device[ \t]*\][ \t]*(#.*)?$/ { d = 1; next }
     /^[ \t]*\[/ { d = 0 }
-    d && /^[ \t]*manufacturer[ \t]*=/ { print $2; exit }
+    d && /^[ \t]*manufacturer[ \t]*=/ {
+      v = $0
+      sub(/^[^=]*=[ \t]*/, "", v)
+      q = substr(v, 1, 1)
+      if (q == "\"" || q == "\047") {
+        v = substr(v, 2)
+        e = index(v, q)
+        if (e > 0) v = substr(v, 1, e - 1)
+      } else {
+        sub(/[ \t]*#.*$/, "", v)
+        sub(/[ \t]+$/, "", v)
+      }
+      print v
+      exit
+    }
   ' "$cfg" 2>/dev/null
 }
 
