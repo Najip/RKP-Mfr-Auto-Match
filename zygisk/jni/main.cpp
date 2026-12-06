@@ -3,16 +3,334 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sched.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/system_properties.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <sys/xattr.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "zygisk.hpp"
 
 namespace {
+
+// --- Per-app manufacturer overlay (stock-global mode, detector apps) ---------
+// On devices that must keep the real global ro.product.manufacturer (e.g. the
+// Meizu 20 camera HAL), the companion bind-mounts a patched copy of the
+// build_prop context area into the detector app's own mount namespace, and the
+// in-app module re-maps the property area so every read path sees the keybox
+// manufacturer. Holeless patch: only the value slot + serial length byte change.
+namespace ovl {
+
+constexpr uint32_t kPropAreaMagic = 0x504f5250u;  // "PROP"
+constexpr uint32_t kDataOff = 128u;
+constexpr size_t kPropValueMax = 92u;
+constexpr size_t kNameOff = 4u + kPropValueMax;  // serial(4) + value(92)
+constexpr size_t kMaxArea = 2u * 1024u * 1024u;
+
+static const char* kOvlDir = "/dev/rkp_mfr_auto";
+static const char* kOvlFile = "/dev/rkp_mfr_auto/build_prop";
+static const char* kTargetProp = "ro.product.manufacturer";
+
+// __system_properties_init() re-maps the property area (bionic ResetAccess) after
+// the overlay file is bind-mounted, so libc stops returning the value inherited
+// from zygote. It is not in the NDK's libc stub, so resolve it at runtime via
+// dlsym instead of linking it directly; if the device's libc does not expose it,
+// the overlay is skipped and the module falls back to the Java spoof.
+using reinit_fn = int (*)();
+static reinit_fn reinit_props_fn() {
+    return reinterpret_cast<reinit_fn>(dlsym(RTLD_DEFAULT, "__system_properties_init"));
+}
+
+static uint32_t rd32(const uint8_t* b, size_t o) {
+    return (uint32_t)b[o] | ((uint32_t)b[o + 1] << 8) | ((uint32_t)b[o + 2] << 16) |
+           ((uint32_t)b[o + 3] << 24);
+}
+
+// Compare a NUL-terminated name stored at [s, end) with t; false if it runs past end.
+static bool name_eq(const uint8_t* s, const uint8_t* end, const char* t) {
+    for (;;) {
+        if (s >= end) return false;
+        char c = (char)*s;
+        if (c != *t) return false;
+        if (c == '\0') return true;
+        ++s;
+        ++t;
+    }
+}
+
+// Walk the trie; return the absolute offset of the prop_info for `target`, or 0.
+static size_t find_prop(const uint8_t* buf, size_t len, const char* target) {
+    if (len < kDataOff + 20u) return 0;
+    uint32_t stack[8192];
+    int sp = 0;
+    stack[sp++] = 0;
+    long guard = 0;
+    while (sp > 0) {
+        if (++guard > 1000000) break;  // corruption guard
+        uint32_t rel = stack[--sp];
+        size_t base = kDataOff + (size_t)rel;
+        if (base + 20u > len) continue;
+        uint32_t prop = rd32(buf, base + 4);
+        uint32_t left = rd32(buf, base + 8);
+        uint32_t right = rd32(buf, base + 12);
+        uint32_t children = rd32(buf, base + 16);
+        if (prop) {
+            size_t pb = kDataOff + (size_t)prop;
+            if (pb + kNameOff <= len && name_eq(buf + pb + kNameOff, buf + len, target)) return pb;
+        }
+        if (left && sp < 8192) stack[sp++] = left;
+        if (right && sp < 8192) stack[sp++] = right;
+        if (children && sp < 8192) stack[sp++] = children;
+    }
+    return 0;
+}
+
+// Produce a patched copy of `src` (len bytes) into `out` (len bytes) with the
+// manufacturer value set to `mfr`. Holeless: only the value slot + serial
+// length byte change. Returns false if the prop is absent or mfr too long.
+static bool patch_mfr(const uint8_t* src, size_t len, const char* mfr, uint8_t* out) {
+    size_t mlen = strlen(mfr);
+    if (mlen >= kPropValueMax) return false;
+    size_t pb = find_prop(src, len, kTargetProp);
+    if (!pb || pb + 4 + kPropValueMax > len) return false;
+    memcpy(out, src, len);
+    memset(out + pb + 4, 0, kPropValueMax);
+    memcpy(out + pb + 4, mfr, mlen);
+    uint32_t serial = rd32(src, pb);
+    uint32_t ns = ((uint32_t)mlen << 24) | (serial & 0x00FFFFFFu);
+    out[pb] = (uint8_t)(ns & 0xff);
+    out[pb + 1] = (uint8_t)((ns >> 8) & 0xff);
+    out[pb + 2] = (uint8_t)((ns >> 16) & 0xff);
+    out[pb + 3] = (uint8_t)((ns >> 24) & 0xff);
+    return true;
+}
+
+static size_t read_file(const char* path, uint8_t** out) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0 || (size_t)st.st_size > kMaxArea) {
+        close(fd);
+        return 0;
+    }
+    size_t n = (size_t)st.st_size;
+    uint8_t* b = (uint8_t*)malloc(n);
+    if (!b) {
+        close(fd);
+        return 0;
+    }
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = read(fd, b + got, n - got);
+        if (r <= 0) break;
+        got += (size_t)r;
+    }
+    close(fd);
+    if (got != n) {
+        free(b);
+        return 0;
+    }
+    *out = b;
+    return n;
+}
+
+static ssize_t read_small(const char* path, char* buf, size_t sz) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    ssize_t r = read(fd, buf, sz - 1);
+    close(fd);
+    if (r < 0) return -1;
+    buf[r] = '\0';
+    return r;
+}
+
+// Find which /dev/__properties__ context file holds ro.product.manufacturer.
+static bool resolve_ctx(char* out, size_t outsz) {
+    DIR* d = opendir("/dev/__properties__");
+    if (!d) return false;
+    struct dirent* e;
+    bool found = false;
+    while ((e = readdir(d)) != nullptr) {
+        if (e->d_name[0] == '.') continue;
+        char path[PATH_MAX];
+        int w = snprintf(path, sizeof path, "/dev/__properties__/%s", e->d_name);
+        if (w < 0 || (size_t)w >= sizeof path) continue;
+        uint8_t* b = nullptr;
+        size_t n = read_file(path, &b);
+        if (!n) continue;
+        bool hit = n >= kDataOff + 20u && rd32(b, 8) == kPropAreaMagic &&
+                   find_prop(b, n, kTargetProp) != 0;
+        free(b);
+        if (hit) {
+            size_t l = strlen(path);
+            if (l < outsz) {
+                memcpy(out, path, l + 1);
+                found = true;
+            }
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
+static bool copy_selinux_label(const char* from, const char* to) {
+    char lbl[256];
+    ssize_t n = getxattr(from, "security.selinux", lbl, sizeof lbl);
+    if (n <= 0) return false;
+    return setxattr(to, "security.selinux", lbl, (size_t)n, 0) == 0;
+}
+
+// Build the cached patched context file at kOvlFile.
+static bool build_cached(const char* ctx, const char* mfr) {
+    uint8_t* src = nullptr;
+    size_t n = read_file(ctx, &src);
+    if (!n) return false;
+    uint8_t* o = (uint8_t*)malloc(n);
+    if (!o) {
+        free(src);
+        return false;
+    }
+    bool ok = patch_mfr(src, n, mfr, o);
+    free(src);
+    if (!ok) {
+        free(o);
+        return false;
+    }
+    char tmp[PATH_MAX];
+    int w = snprintf(tmp, sizeof tmp, "%s.tmp", kOvlFile);
+    if (w < 0 || (size_t)w >= sizeof tmp) {
+        free(o);
+        return false;
+    }
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        free(o);
+        return false;
+    }
+    size_t wr = 0;
+    while (wr < n) {
+        ssize_t r = write(fd, o + wr, n - wr);
+        if (r <= 0) break;
+        wr += (size_t)r;
+    }
+    close(fd);
+    free(o);
+    if (wr != n) {
+        unlink(tmp);
+        return false;
+    }
+    if (!copy_selinux_label(ctx, tmp) || rename(tmp, kOvlFile) != 0) {
+        unlink(tmp);
+        return false;
+    }
+    return true;
+}
+
+static ino_t ns_ino(pid_t pid) {
+    char p[64];
+    snprintf(p, sizeof p, "/proc/%d/ns/mnt", (int)pid);
+    struct stat st;
+    if (stat(p, &st) != 0) return 0;
+    return st.st_ino;
+}
+
+static pid_t find_zygote() {
+    DIR* d = opendir("/proc");
+    if (!d) return -1;
+    struct dirent* e;
+    pid_t z32 = -1;
+    while ((e = readdir(d)) != nullptr) {
+        const char* s = e->d_name;
+        if (!*s) continue;
+        bool num = true;
+        for (const char* p = s; *p; ++p) {
+            if (*p < '0' || *p > '9') {
+                num = false;
+                break;
+            }
+        }
+        if (!num) continue;
+        char cp[64];
+        snprintf(cp, sizeof cp, "/proc/%s/cmdline", s);
+        char buf[64];
+        if (read_small(cp, buf, sizeof buf) <= 0) continue;
+        if (strcmp(buf, "zygote64") == 0) {
+            closedir(d);
+            return (pid_t)atoi(s);
+        }
+        if (strcmp(buf, "zygote") == 0 && z32 < 0) z32 = (pid_t)atoi(s);
+    }
+    closedir(d);
+    return z32;
+}
+
+// Runs in a forked child: enter the app's mount ns and bind-mount the overlay.
+// Returns 0 ok, 2 if the app still shares zygote's ns (refuse, would leak), 1 otherwise.
+static int child_mount(pid_t app, const char* src, const char* target, ino_t zyg_ino) {
+    ino_t ti = ns_ino(app);
+    if (ti == 0) return 1;
+    if (zyg_ino != 0 && ti == zyg_ino) return 2;
+    char p[64];
+    snprintf(p, sizeof p, "/proc/%d/ns/mnt", (int)app);
+    int nf = open(p, O_RDONLY | O_CLOEXEC);
+    if (nf < 0) return 1;
+    if (setns(nf, CLONE_NEWNS) != 0) {
+        close(nf);
+        return 1;
+    }
+    close(nf);
+    if (mount(src, target, nullptr, MS_BIND, nullptr) != 0) return 1;
+    return 0;
+}
+
+static char g_ctx[PATH_MAX] = {0};
+static bool g_ctx_ok = false;
+static bool g_ctx_tried = false;
+static char g_cached_mfr[kPropValueMax] = {0};
+
+// Companion side: ensure the cached file exists for `mfr`, then bind-mount it
+// into the app's own mount namespace. Returns true only if the mount landed.
+static bool do_overlay(pid_t app, const char* mfr) {
+    if (!reinit_props_fn()) return false;  // no in-process re-map -> fall back to Java spoof
+    if (!g_ctx_tried) {
+        g_ctx_tried = true;
+        g_ctx_ok = resolve_ctx(g_ctx, sizeof g_ctx);
+    }
+    if (!g_ctx_ok) return false;
+    if (strcmp(g_cached_mfr, mfr) != 0) {
+        mkdir(kOvlDir, 0771);
+        if (!build_cached(g_ctx, mfr)) return false;
+        strncpy(g_cached_mfr, mfr, sizeof g_cached_mfr - 1);
+        g_cached_mfr[sizeof g_cached_mfr - 1] = '\0';
+    }
+    pid_t zy = find_zygote();
+    ino_t zyg = (zy > 0) ? ns_ino(zy) : 0;
+    pid_t c = fork();
+    if (c < 0) return false;
+    if (c == 0) _exit(child_mount(app, kOvlFile, g_ctx, zyg));
+    int st = 0;
+    if (waitpid(c, &st, 0) < 0) return false;
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+static pid_t peer_pid(int fd) {
+    struct ucred cr;
+    socklen_t l = sizeof cr;
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &l) == 0) return cr.pid;
+    return -1;
+}
+
+}  // namespace ovl
 
 constexpr const char *kMfrPath = "/data/adb/rkp_mfr_auto.mfr";
 constexpr const char *kRealMfrPath = "/data/adb/rkp_mfr_auto.real_mfr";
@@ -59,11 +377,14 @@ constexpr const char *kManagerPackages[] = {
 // 1 = stealth Java Build.MANUFACTURER set + dlclose (zero maps left behind)
 // 2 = full native PLT hook + Java Build.MANUFACTURER set (Pixel Camera only)
 // 3 = stealth Java spoof to the keybox manufacturer + dlclose (detector apps)
+// 4 = companion bind-mounted a per-app build_prop overlay; in-app re-map + Java set
+//     + dlclose (detector apps in stock-global mode; falls back to 3 if unavailable)
 enum Action : uint8_t {
     ACTION_NONE = 0,
     ACTION_STEALTH_JAVA = 1,
     ACTION_FULL_CAMERA = 2,
     ACTION_STEALTH_SPOOF = 3,
+    ACTION_OVERLAY = 4,
 };
 
 struct CompanionReply {
@@ -259,6 +580,7 @@ static void append_debug_log(const char *proc_name, const CompanionReply &reply,
     strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_buf);
     const char *act_str = "DLCLOSE";
     if (reply.action == ACTION_FULL_CAMERA) act_str = "FULL_CAM_RESTORE";
+    else if (reply.action == ACTION_OVERLAY) act_str = "OVERLAY_MOUNT+REMAP+DLCLOSE";
     else if (reply.action == ACTION_STEALTH_SPOOF) act_str = "DETECTOR_SPOOF+DLCLOSE";
     else if (reply.action == ACTION_STEALTH_JAVA) act_str = stock_global ? "STEALTH_SPOOF+DLCLOSE" : "STEALTH_RESTORE+DLCLOSE";
     fprintf(lf, "[%s] [zygisk] %s -> %s mfr=%s (stock_global=%d cam=%d wl=%d)\n",
@@ -307,12 +629,31 @@ static void companion_handler(int fd) {
     if (is_manager_package(proc_name)) is_wl = true;
 
     if (stock_global) {
-        // Stock global mode: ro.product.manufacturer stays stock globally so DenyList/banking
-        // apps and cameras stay untouched. For non-whitelisted apps, stealth-spoof Java Build
-        // fields and immediately dlclose (zero maps).
+        // Stock global mode: ro.product.manufacturer stays stock globally so the DenyList,
+        // banking apps and a manufacturer-sensitive camera HAL (e.g. the Meizu 20) stay
+        // untouched. Non-whitelisted apps get the keybox manufacturer per-app instead:
+        //  - detector apps: bind-mount a patched build_prop into the app's own mount
+        //    namespace and re-map the property area in-process, so libc / getprop / mmap
+        //    all read the keybox manufacturer with no hook and the global prop untouched.
+        //    Falls back to the Java-only spoof if the mount or re-map is not possible.
+        //  - other apps: the Java Build spoof as before.
         if (!is_cam && !is_wl) {
-            if (read_single_line(kMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
-                reply.action = is_detector ? ACTION_STEALTH_SPOOF : ACTION_STEALTH_JAVA;
+            char mfr[PROP_VALUE_MAX] = {0};
+            if (read_single_line(kMfrPath, mfr, sizeof(mfr))) {
+                strncpy(reply.target_mfr, mfr, sizeof(reply.target_mfr) - 1);
+                if (is_detector) {
+                    char real[PROP_VALUE_MAX] = {0};
+                    __system_property_get("ro.product.manufacturer", real);
+                    pid_t app = ovl::peer_pid(fd);
+                    if (app > 0 && real[0] != '\0' && strcmp(mfr, real) != 0 &&
+                        ovl::do_overlay(app, mfr)) {
+                        reply.action = ACTION_OVERLAY;
+                    } else {
+                        reply.action = ACTION_STEALTH_SPOOF;  // fallback: Java only
+                    }
+                } else {
+                    reply.action = ACTION_STEALTH_JAVA;
+                }
             }
         }
     } else {
@@ -436,7 +777,17 @@ public:
         g_hook_vendor = (reply.hook_vendor != 0);
         action_ = reply.action;
 
-        if (action_ == ACTION_STEALTH_JAVA || action_ == ACTION_STEALTH_SPOOF) {
+        if (action_ == ACTION_OVERLAY) {
+            // The companion already bind-mounted the patched build_prop into this
+            // app's own mount namespace; re-map the property area in-process so
+            // libc, getprop and any fresh mmap all read the overlaid manufacturer.
+            // (Resolved at runtime; the companion only returns ACTION_OVERLAY when it
+            // is available.) postAppSpecialize still sets the Java Build fields.
+            ovl::reinit_fn reinit = ovl::reinit_props_fn();
+            if (reinit) reinit();
+        }
+        if (action_ == ACTION_STEALTH_JAVA || action_ == ACTION_STEALTH_SPOOF ||
+            action_ == ACTION_OVERLAY) {
             // Unload immediately after postAppSpecialize sets Java Build fields
             // so neither this .so nor libzygisk.so stays in /proc/self/maps.
             api_->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
