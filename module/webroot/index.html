@@ -2628,11 +2628,10 @@
       "printf 'SPOOF_VENDOR_MFR=%s\\nSTOCK_GLOBAL_MFR=%s\\nDEBUG_LOG=%s\\n' '" +
       spoofVendor + "' \"$_sg\" '" + debugLog + "' > \"" + CONF_PATH +
       "\" && chmod 0644 \"" + CONF_PATH + "\" 2>/dev/null";
-    if (markReboot) {
-      cmd += " && " + runScriptCmd("--mark-reboot");
-    } else {
-      cmd += " && " + runScriptCmd("--refresh-desc");
-    }
+    // A settings or debug-logging save always hot-applies and never asks for a reboot: only a native code change
+    // (detected at install) does. markReboot is kept for call-site compatibility but is intentionally not acted on.
+    void markReboot;
+    cmd += " && " + runScriptCmd("--refresh-desc");
     return ksuExec(cmd);
   }
 

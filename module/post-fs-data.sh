@@ -907,11 +907,12 @@ detect_apps() {
 update_module_desc() {
   [ -f "$MODPROP" ] || return
   NEED_REBOOT=0
+  # A reboot is needed only when the native Zygisk library actually changed: customize.sh sets this flag on such an
+  # install (and the stock-manufacturer edge case does too), and a normal boot clears it. Config, keybox and app-scope
+  # changes all hot-apply, so none of them set it. Turning on debug logging does NOT need a reboot either (the saved
+  # log also keeps what the phone still holds from before it was turned on); whether logging was already running at
+  # boot is surfaced separately as BOOT_DEBUG_LOG, for information only, and never forces this reboot state.
   [ -f "$REBOOT_FLAG" ] && NEED_REBOOT=1
-  if [ "$DEBUG_LOG" = "1" ] && [ -f /dev/.rkp_mfr_auto_boot_dbg ]; then
-    BDBG=$(head -n 1 /dev/.rkp_mfr_auto_boot_dbg 2>/dev/null)
-    [ "$BDBG" = "0" ] && NEED_REBOOT=1
-  fi
   OWNER_STR=""
   if [ -n "$KB_OWNER" ]; then
     OWNER_STR=" | ${KB_OWNER}"
