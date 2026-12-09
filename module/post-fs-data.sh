@@ -126,20 +126,43 @@ ZYGISK_BACKEND=$(detect_zygisk_backend)
 # prop and breaks on another value: the camera service of a Meizu 20 aborts, so the phone's own camera
 # closes at once (issue #14). Such a part is a native vendor process, not an app, and Zygisk never enters
 # it, so no app list can help. Like the Pixel Camera fix this is decided here, from the phone itself, with
-# no switch for the user. To add a phone: one more line in the second "case".
-# Vendor props are read first: this module never writes them.
+# no switch for the user. Vendor props are read first: this module never writes them.
+#
+# A phone qualifies in one of two ways:
+#   1. A known model family, matched at once so its camera never has to crash even a first time. The
+#      Meizu 20 family is the confirmed one. To add a known family: one more line in the inner "case".
+#   2. Any other make, caught from the phone's own crash dumps once its camera HAL has aborted the same
+#      way (camera_hal_aborted). So a make that is not on the list is handled by the phone itself on the
+#      next boot after the first crash, and no brand list has to be kept in step with the world.
+TOMBSTONE_DIR="/data/tombstones"
+
+# True when a native camera-provider process has aborted with the "stop trying recovery" signature: the
+# issue #14 crash, on any make whose camera HAL reads ro.product.manufacturer and dies the same way. Both
+# marks must be in one tombstone (the camera-provider process and the recovery-abort message), so an
+# unrelated native crash never turns this on. Cheap: a handful of small text files, stops at the first hit.
+camera_hal_aborted() {
+  [ -d "$TOMBSTONE_DIR" ] || return 1
+  for _t in "$TOMBSTONE_DIR"/tombstone_*; do
+    [ -f "$_t" ] || continue
+    grep -q "camera.provider" "$_t" 2>/dev/null || continue
+    grep -q "recovery detected for logical cameraId" "$_t" 2>/dev/null && return 0
+  done
+  return 1
+}
+
 needs_stock_global() {
   _v=$(getprop ro.product.vendor.manufacturer 2>/dev/null)
   [ -n "$_v" ] || _v=$(getprop ro.product.brand 2>/dev/null)
   case "$_v" in
-    [Mm][Ee][Ii][Zz][Uu]) ;;
-    *) return 1 ;;
+    [Mm][Ee][Ii][Zz][Uu])
+      for _p in ro.product.vendor.model ro.product.model ro.product.system.model ro.product.vendor.device ro.product.device ro.product.name; do
+        case "$(getprop "$_p" 2>/dev/null | tr 'A-Z' 'a-z')" in
+          "meizu 20"*|meizu20*|meizu_20*) return 0 ;;   # Meizu 20, 20 Pro, 20 Infinity
+        esac
+      done
+      ;;
   esac
-  for _p in ro.product.vendor.model ro.product.model ro.product.system.model ro.product.vendor.device ro.product.device ro.product.name; do
-    case "$(getprop "$_p" 2>/dev/null | tr 'A-Z' 'a-z')" in
-      "meizu 20"*|meizu20*|meizu_20*) return 0 ;;   # Meizu 20, 20 Pro, 20 Infinity
-    esac
-  done
+  camera_hal_aborted && return 0
   return 1
 }
 

@@ -136,6 +136,33 @@ echo Google > "$T/props/ro.product.brand"; echo "Pixel 9" > "$T/props/ro.product
 run
 chk "Meizu 20 with brand and model spoofed by another module: still left alone" '! wrote ro.product.manufacturer'
 
+# --- a make that is not on the list: caught from its own camera-HAL crash dump, so issue #14 is handled
+#     on any brand with the same camera behaviour, no brand list to keep
+cam_tomb() { mkdir -p "$T/data/tombstones"; {
+  echo "pid: 1691, tid: 3153, name: binder:1691_2  >>> /vendor/bin/hw/vendor.qti.camera.provider-service_64 <<<"
+  echo "Abort message: 'Consecutive 4 recovery detected for logical cameraId: 4, stop trying recovery, raising sigabort'"
+} > "$T/data/tombstones/tombstone_00"; }
+phone Sony "XQ-DE44" pdx234
+run
+chk "unlisted make, no crash dump: set like any other phone" '[ "$(prop ro.product.manufacturer)" = Google ]'
+phone Sony "XQ-DE44" pdx234
+cam_tomb
+run
+chk "unlisted make, camera-HAL crash dump: manufacturer kept stock" '! wrote ro.product.manufacturer && [ "$(prop ro.product.manufacturer)" = Sony ]'
+chk "unlisted make, camera-HAL crash dump: STOCK_GLOBAL_MFR=1" 'grep -qx "STOCK_GLOBAL_MFR=1" "$CONF"'
+chk "unlisted make, camera-HAL crash dump: the module card says so" 'case "$(desc)" in *"(system manufacturer stock)"*) true ;; *) false ;; esac'
+# an unrelated native crash must not turn it on, and neither should the camera process alone
+phone Sony "XQ-DE44" pdx234
+mkdir -p "$T/data/tombstones"
+printf '%s\n' ">>> /system/bin/surfaceflinger <<<" "Abort message: 'something unrelated'" > "$T/data/tombstones/tombstone_00"
+run
+chk "unlisted make, unrelated crash dump: set like any other phone" '[ "$(prop ro.product.manufacturer)" = Google ]'
+phone Sony "XQ-DE44" pdx234
+mkdir -p "$T/data/tombstones"
+printf '%s\n' ">>> /vendor/bin/hw/vendor.qti.camera.provider-service_64 <<<" "Abort message: 'null pointer dereference'" > "$T/data/tombstones/tombstone_00"
+run
+chk "unlisted make, camera crash without the recovery signature: set like any other phone" '[ "$(prop ro.product.manufacturer)" = Google ]'
+
 # --- it is not a user setting: a hand-edited file is put right at boot, both ways
 phone Xiaomi "2407FPN8EG" degas
 printf 'SPOOF_VENDOR_MFR=1\nSTOCK_GLOBAL_MFR=1\nDEBUG_LOG=1\n' > "$CONF"
