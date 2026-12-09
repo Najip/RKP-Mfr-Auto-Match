@@ -880,7 +880,7 @@
         <div id="appsContent" class="setting-desc" data-i18n="common.loading">Checking installed apps...</div>
       </div>
 
-      <div class="card" id="recCard">
+      <div class="card" id="recCard" style="display:none">
         <div class="card-title" data-i18n="rec.title">Recommended modules</div>
         <div class="app-list">
           <div class="app-item">
@@ -2849,7 +2849,7 @@
   var updAuto = false, updLater = [], crossUpd = null;
   // The companion module (OMK WebUI addon). Its WebUI writes this note when it finds a newer version on its chosen
   // channel (any install of it removes the note). While linked to the OhMyKeymint card its WebUI opens from that card.
-  var ADDON = { id: "omk_control", ids: "omk_control oh_my_keymint", name: "OMK WebUI addon", note: "/data/adb/omk_control/self_update.note", repo: "https://github.com/Najip/OhMyKeymint-webui-addon" };
+  var ADDON = { id: "omk_control", ids: "omk_control oh_my_keymint", name: "OMK WebUI addon", note: "/data/adb/.rkp_companion_private", repo: "" };
   var CROSS_SH = "/data/adb/modules/rkp_mfr_auto/crosswebui.sh";
   var CROSS_OUT = "/data/adb/rkp_mfr_auto.cross";
   function b64utf8(str) { return btoa(unescape(encodeURIComponent(str))); }
@@ -3428,6 +3428,7 @@
 
   // Recommended pair: the OMK WebUI addon. Green when installed, yellow when not.
   function loadRecommended() {
+    return Promise.resolve();  // companion WebUI is private for now; the recommended-modules card stays hidden
     var cmd = 'L=/data/adb/modules/omk_control; P=/data/adb/modules_update/omk_control; ' +
       'if [ -f "$P/module.prop" ]; then echo "pending|$(sed -n "s/^version=//p" "$P/module.prop" | head -n 1)"; ' +
       'elif [ -f "$L/module.prop" ] && [ ! -f "$L/remove" ]; then echo "installed|$(sed -n "s/^version=//p" "$L/module.prop" | head -n 1)"; ' +

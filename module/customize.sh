@@ -183,11 +183,6 @@ if has_module oh_my_keymint; then
 else
   ui_print "- 🟡 Optional: the original Oh My Keymint by qwq233 (James Clef): https://github.com/qwq233/OhMyKeymint/releases/latest"
 fi
-if has_module omk_control; then
-  ui_print "- 🟢 OhMyKeymint-webui-addon is installed (WebUI for Oh My Keymint)"
-else
-  ui_print "- 🟡 Optional: OhMyKeymint-webui-addon, a WebUI for Oh My Keymint: https://github.com/Najip/OhMyKeymint-webui-addon/releases/latest"
-fi
 
 if [ -n "$KB" ]; then
   ui_print "- Found keybox: $KB"
