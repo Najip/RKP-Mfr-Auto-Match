@@ -26,11 +26,13 @@
 | [故障排查](docs/zh-CN/troubleshooting.md) | WebUI 中每个错误代码的含义与处理方法 |
 | [路线图](docs/roadmap.md) | 计划内容与原因（英文） |
 
+<!-- rec-note:start -->
 ## 配套 WebUI
 
 这里原本推荐一个用于原版 Oh My Keymint 的独立 WebUI 配套模块。由于针对本项目及其作者的不尊重，它已**暂时设为私有**，**没有时间表，也不承诺**会重新公开。
 
 RKP Manufacturer Auto-Match 本身即为完整功能，无需任何配套模块即可工作。已安装配套模块的用户，一切照常运作。
+<!-- rec-note:end -->
 
 ## 路线图
 

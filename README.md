@@ -26,11 +26,13 @@ Found a problem? In the WebUI open **Settings > Report Issue**. If a keystore en
 | [Troubleshooting](docs/troubleshooting.md) | Every error code in the WebUI, what it means and what to do |
 | [Roadmap](docs/roadmap.md) | What is planned and why |
 
+<!-- rec-note:start -->
 ## Companion WebUI
 
 A separate WebUI companion for the original Oh My Keymint used to be recommended here. It has been made **private for the time being**, following disrespect directed at the project and its author, with **no timeline and no promise** that it returns public.
 
 RKP Manufacturer Auto-Match is complete on its own and needs no companion to do its job. Installations that already have the companion keep working exactly as before.
+<!-- rec-note:end -->
 
 ## Roadmap
 
