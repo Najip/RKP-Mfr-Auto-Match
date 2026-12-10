@@ -104,11 +104,54 @@ discover_module_keyboxes OhMyKeymint "Oh My Keymint" 1
 check "omk non-RKP TEE falls back to SB" "$MFR" "Google"
 check "omk fallback path is SB" "$KB" "$T/data/misc/keystore/omk/keybox_strongbox.xml"
 
-# 8. Zygisk main.cpp keeps detector apps out of is_wl in both list modes
+# 8. Zygisk main.cpp keeps detector apps out of is_wl in both list modes and matches *_zygote
 if grep -q 'is_blacklist_mode() ? (!listed && !is_detector && !is_cam && !is_hardcoded_package(proc_name)) : (listed && !is_detector);' zygisk/jni/main.cpp; then
   echo "ok   zygisk detector excluded from is_wl in whitelist mode"
 else
   echo "FAIL zygisk detector guard missing"
+  fail=1
+fi
+if grep -q 'strcmp(proc_name + plen, "_zygote") == 0' zygisk/jni/main.cpp && \
+   grep -q 'strcmp(proc_name + n, "_zygote") == 0' zygisk/jni/main.cpp; then
+  echo "ok   zygisk matches app zygote (*_zygote) processes"
+else
+  echo "FAIL zygisk *_zygote matching missing"
+  fail=1
+fi
+if grep -q 'errno == EINTR' zygisk/jni/main.cpp; then
+  echo "ok   zygisk IPC retries on EINTR"
+else
+  echo "FAIL zygisk IPC EINTR handling missing"
+  fail=1
+fi
+
+# 9. WebUI: no direct getElementById("...").addEventListener on a missing HTML id
+missing_listeners=$(awk '
+  {
+    s = $0
+    while (match(s, /id="[^"]+"/)) {
+      ids[substr(s, RSTART + 4, RLENGTH - 5)] = 1
+      s = substr(s, RSTART + RLENGTH)
+    }
+    s = $0
+    while (match(s, /document\.getElementById\("[^"]+"\)\.addEventListener/)) {
+      id = substr(s, RSTART + 25, RLENGTH - 44)
+      refs[id] = NR
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }
+  END {
+    for (id in refs) if (!(id in ids)) printf "%s:%d ", id, refs[id]
+  }
+' module/webroot/index.html)
+check "webui no unguarded missing-id listeners" "$missing_listeners" ""
+
+# 10. SEEN_FILE signal trap exits cleanly on SIGTERM and removes temp file
+if grep -q "trap 'exit 143' TERM" module/post-fs-data.sh && \
+   grep -q 'trap '\''rc=\$?; rm -f "\$SEEN_FILE" 2>/dev/null; exit \$rc'\'' 0' module/post-fs-data.sh; then
+  echo "ok   post-fs-data.sh SEEN_FILE trap exits and cleans up on signal"
+else
+  echo "FAIL post-fs-data.sh SEEN_FILE signal trap missing"
   fail=1
 fi
 

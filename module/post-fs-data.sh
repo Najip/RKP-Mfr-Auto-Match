@@ -461,7 +461,10 @@ KS_PRIMARY=""
 TEESIM_MFR_OVERRIDE=""
 SEEN_FILE="/data/adb/rkp_mfr_auto.seen.$$"
 : > "$SEEN_FILE" 2>/dev/null
-trap 'rm -f "$SEEN_FILE" 2>/dev/null' 0
+trap 'rc=$?; rm -f "$SEEN_FILE" 2>/dev/null; exit $rc' 0
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 warn() {
   case ";$WARNINGS;" in
@@ -552,6 +555,7 @@ ks_labelv() {
   ks_namev "$_kd/module.prop"
   # Known module ids are authoritative.
   case "$_kid" in
+    rkp_mfr_auto|omk_control) KS_LABEL=""; return ;;
     oh_my_keymint) KS_LABEL="OhMyKeymint"; return ;;
     teesim) KS_LABEL="TEESimulator"; return ;;
     tricky_store) KS_LABEL=$(ks_tricky_variant "$_kd" "$KS_NM"); return ;;
@@ -1053,7 +1057,7 @@ detect_pixel_camera() {
   fi
 
   printf '%s' "$OUT" > "${CAM_AUTO_FILE}.$$.tmp" 2>/dev/null
-  mv "${CAM_AUTO_FILE}.$$.tmp" "$CAM_AUTO_FILE" 2>/dev/null
+  mv "${CAM_AUTO_FILE}.$$.tmp" "$CAM_AUTO_FILE" 2>/dev/null || rm -f "${CAM_AUTO_FILE}.$$.tmp" 2>/dev/null
   chmod 0644 "$CAM_AUTO_FILE" 2>/dev/null
 }
 
@@ -1198,6 +1202,14 @@ if [ "$1" = "--issue-info" ]; then
     elif [ -d /data/adb/ksu/yukizygisk ]; then
       ROOT_STR="YukiSU${KV:+ ($KV)}"
     elif /data/adb/ksud zygisk status >/dev/null 2>&1; then
+      ROOT_STR="SukiSU${KV:+ ($KV)}"
+    elif [ -d /data/data/org.bakasu.bakasu ] || [ -d /data/user/0/org.bakasu.bakasu ] || \
+         [ -d /data/data/com.resukisu.resukisu ] || [ -d /data/user/0/com.resukisu.resukisu ]; then
+      ROOT_STR="BakaSU (ReSukiSU)${KV:+ ($KV)}"
+    elif [ -d /data/data/com.rifsxd.ksunext ] || [ -d /data/user/0/com.rifsxd.ksunext ]; then
+      ROOT_STR="KernelSU Next${KV:+ ($KV)}"
+    elif [ -d /data/data/com.sukisu.nova ] || [ -d /data/user/0/com.sukisu.nova ] || \
+         [ -d /data/data/com.sukisu.ultra ] || [ -d /data/user/0/com.sukisu.ultra ]; then
       ROOT_STR="SukiSU${KV:+ ($KV)}"
     else
       ROOT_STR="KernelSU${KV:+ ($KV)}"
@@ -1727,7 +1739,7 @@ if [ "$1" = "--status" ]; then
   echo "DEBUG_LOG=$DEBUG_LOG"
   DEV_OPTION=0; DEV_UNTIL=""
   if [ -f "$DEV_FLAG" ]; then
-    DEV_UNTIL=$(sed -n 's/^until=//p' "$DEV_FLAG" 2>/dev/null | head -n 1)
+    DEV_UNTIL=$(sed -n 's/^until=//p' "$DEV_FLAG" 2>/dev/null | head -n 1 | tr -d '\r')
     case "$DEV_UNTIL" in
       forever) DEV_OPTION=1 ;;
       ""|*[!0-9]*) DEV_UNTIL=""; rm -f "$DEV_FLAG" ;;     # not a form this version writes

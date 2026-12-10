@@ -1,4 +1,5 @@
 #include <dlfcn.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,7 @@ constexpr const char *kManagerPackages[] = {
     "com.sukisu.nova",              // SukiSU Ultra
     "com.sukisu.ultra",             // SukiSU Ultra (older builds)
     "com.resukisu.resukisu",        // ReSukiSU / BakaSU
+    "org.bakasu.bakasu",            // BakaSU
     "me.bmax.apatch",               // APatch
     "com.topjohnwu.magisk",         // Magisk
     "io.github.huskydg.magisk",     // Kitsune Mask
@@ -129,6 +131,7 @@ static bool read_exact(int fd, void *buf, size_t len) {
     auto *p = static_cast<uint8_t *>(buf);
     while (len > 0) {
         ssize_t n = read(fd, p, len);
+        if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return false;
         p += n;
         len -= static_cast<size_t>(n);
@@ -140,6 +143,7 @@ static bool write_exact(int fd, const void *buf, size_t len) {
     const auto *p = static_cast<const uint8_t *>(buf);
     while (len > 0) {
         ssize_t n = write(fd, p, len);
+        if (n < 0 && errno == EINTR) continue;
         if (n <= 0) return false;
         p += n;
         len -= static_cast<size_t>(n);
@@ -159,7 +163,7 @@ static bool pkg_matches(const char *proc_name, const char *pattern) {
     if (plen == 0) return false;
     if (strncmp(proc_name, pattern, plen) != 0) return false;
     char next = proc_name[plen];
-    return next == '\0' || next == ':';
+    return next == '\0' || next == ':' || strcmp(proc_name + plen, "_zygote") == 0;
 }
 
 static bool file_has_package(const char *path, const char *proc_name) {
@@ -237,7 +241,8 @@ static bool read_single_line(const char *path, char *out, size_t out_sz) {
 // .ui, ...), not only with a colon, so these are matched with both. pkg_matches (colon only) missed gms.unstable.
 static bool pkg_or_subprocess(const char *proc_name, const char *pkg) {
     size_t n = strlen(pkg);
-    return strncmp(proc_name, pkg, n) == 0 && (proc_name[n] == '\0' || proc_name[n] == ':' || proc_name[n] == '.');
+    return strncmp(proc_name, pkg, n) == 0 &&
+           (proc_name[n] == '\0' || proc_name[n] == ':' || proc_name[n] == '.' || strcmp(proc_name + n, "_zygote") == 0);
 }
 static bool is_hardcoded_package(const char *proc_name) {
     return pkg_or_subprocess(proc_name, "com.google.android.gms") || pkg_or_subprocess(proc_name, "com.google.android.gsf") ||
