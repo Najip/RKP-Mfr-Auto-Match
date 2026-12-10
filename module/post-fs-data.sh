@@ -13,7 +13,31 @@ REBOOT_FLAG="/data/adb/rkp_mfr_auto.reboot"
 DEV_FLAG="/data/adb/rkp_mfr_auto.dev"
 DEBUG_LOG_FILE="/data/adb/rkp_mfr_auto.log"
 UPD_NOTE_FILE="/data/adb/rkp_mfr_auto.update.note"
+BOOT_DBG_FILE="/data/adb/rkp_mfr_auto.boot_dbg"
+IDLE_IDX_FILE="/data/adb/rkp_mfr_auto.idle_idx"
+HOT_APPLIED_FILE="/data/adb/rkp_mfr_auto.hot_applied"
+TMP_DIR="/data/adb/rkp_mfr_auto_tmp"
 MODPROP="$MODDIR/module.prop"
+
+cur_boot_id() {
+  head -n 1 /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n'
+}
+
+read_boot_val() {
+  [ -f "$1" ] || return 1
+  _bv_line=$(head -n 1 "$1" 2>/dev/null | tr -d '\r')
+  _bv_bid=$(cur_boot_id)
+  case "$_bv_line" in
+    "${_bv_bid}|"*) printf '%s\n' "${_bv_line#*\|}"; return 0 ;;
+  esac
+  return 1
+}
+
+write_boot_val() {
+  _bv_bid=$(cur_boot_id)
+  printf '%s|%s\n' "$_bv_bid" "$2" > "$1" 2>/dev/null
+  chmod 0600 "$1" 2>/dev/null
+}
 
 detect_zygisk_backend() {
   # 1. Built-in NyaZygisk in SukiSU Nova (suppresses external providers in memory when enabled)
@@ -460,8 +484,12 @@ KS_ENABLED_COUNT=0
 KS_PRIMARY=""
 TEESIM_MFR_OVERRIDE=""
 SEEN_FILE="/data/adb/rkp_mfr_auto.seen.$$"
+TMP_PROP=""
+ADDON_ZIP=""
+SU_RC=""
+SU_PART=""
 : > "$SEEN_FILE" 2>/dev/null
-trap 'rc=$?; rm -f "$SEEN_FILE" 2>/dev/null; exit $rc' 0
+trap 'rc=$?; rm -f "$SEEN_FILE" "$TMP_PROP" "$ADDON_ZIP" "${ADDON_ZIP:+$ADDON_ZIP.json}" "${ADDON_ZIP:+$ADDON_ZIP.part}" "$SU_RC" "$SU_PART" 2>/dev/null; exit $rc' 0
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
@@ -912,8 +940,8 @@ update_module_desc() {
   [ -f "$MODPROP" ] || return
   NEED_REBOOT=0
   [ -f "$REBOOT_FLAG" ] && NEED_REBOOT=1
-  if [ "$DEBUG_LOG" = "1" ] && [ -f /dev/.rkp_mfr_auto_boot_dbg ]; then
-    BDBG=$(head -n 1 /dev/.rkp_mfr_auto_boot_dbg 2>/dev/null)
+  if [ "$DEBUG_LOG" = "1" ]; then
+    BDBG=$(read_boot_val "$BOOT_DBG_FILE")
     [ "$BDBG" = "0" ] && NEED_REBOOT=1
   fi
   OWNER_STR=""
@@ -937,12 +965,12 @@ update_module_desc() {
       DESC="🔁 Needs reboot — ${ZYGISK_BACKEND} | RKP: ${MFR}${OWNER_STR}"
     fi
   elif [ "$IS_RKP" -eq 0 ]; then
-    IDLE_IDX_FILE="/dev/.rkp_mfr_auto_idle_idx"
-    if [ ! -f "$IDLE_IDX_FILE" ]; then
+    IDLE_IDX=$(read_boot_val "$IDLE_IDX_FILE")
+    if [ -z "$IDLE_IDX" ]; then
       SEED=$(( $(date '+%s' 2>/dev/null || echo 0) + $$ ))
-      printf '%s\n' "$((SEED % 4))" > "$IDLE_IDX_FILE" 2>/dev/null
+      IDLE_IDX=$((SEED % 4))
+      write_boot_val "$IDLE_IDX_FILE" "$IDLE_IDX"
     fi
-    IDLE_IDX=$(head -n 1 "$IDLE_IDX_FILE" 2>/dev/null)
     case "$IDLE_IDX" in
       1) DESC="☕ Idle — Standard keybox, taking a break (${ZYGISK_BACKEND}${OWNER_STR})" ;;
       2) DESC="🛡️ All good — Non-RKP keybox, no spoofing needed (${ZYGISK_BACKEND}${OWNER_STR})" ;;
@@ -964,6 +992,7 @@ update_module_desc() {
     cmp -s "$TMP_PROP" "$MODPROP" || mv "$TMP_PROP" "$MODPROP"
   fi
   rm -f "$TMP_PROP" 2>/dev/null
+  TMP_PROP=""
 }
 
 detect_pkg_tool() {
@@ -1391,14 +1420,14 @@ dl_tools() {
 dl_get() {  # url out [accept]: 0 when the file arrived and is not empty
   DL_ERR=""
   for _t in $(dl_tools); do
-    rm -f "$2"
+    rm -f "$2" "$2.part"
     [ -n "$DL_LOG" ] && echo "  trying ${_t##*/}..." >> "$DL_LOG"
     case "$_t" in
       dex)  _e=$(CLASSPATH="$DL_JAR" "$DL_APP" /system/bin najip.dl.Main "$1" "$2" "${3:-*/*}" 2>&1)
             # A name lookup can fail once (network just woke up or switched): wait 2 s and try once more.
             if [ ! -s "$2" ] && printf '%s' "$_e" | grep -q 'UnknownHostException'; then
               [ -n "$DL_LOG" ] && echo "  dex: name lookup failed, trying again in 2 s..." >> "$DL_LOG"
-              sleep 2; rm -f "$2"
+              sleep 2; rm -f "$2" "$2.part"
               _e=$(CLASSPATH="$DL_JAR" "$DL_APP" /system/bin najip.dl.Main "$1" "$2" "${3:-*/*}" 2>&1)
             fi ;;
       curl) _e=$(curl -fsSL --connect-timeout 15 --max-time 180 ${3:+-H "Accept: $3"} -o "$2" "$1" 2>&1) ;;
@@ -1409,7 +1438,7 @@ dl_get() {  # url out [accept]: 0 when the file arrived and is not empty
     DL_ERR="$DL_ERR${DL_ERR:+; }${_t##*/}: $(printf '%s' "$_e" | grep -v '^DL_OK' | tail -n 1 | cut -c1-80)"
     [ -n "$DL_LOG" ] && echo "  ${_t##*/} failed: $(printf '%s' "$_e" | grep -v '^DL_OK' | tail -n 1 | cut -c1-120)" >> "$DL_LOG"
   done
-  rm -f "$2"; [ -n "$DL_ERR" ] || DL_ERR="no downloader"; return 1
+  rm -f "$2" "$2.part"; [ -n "$DL_ERR" ] || DL_ERR="no downloader"; return 1
 }
 
 # --save-log <base64>: the hidden "Save log to Download" (WebUI developer option). One text file in Download with the
@@ -1478,7 +1507,9 @@ addon_zip_url() {
 if [ "$1" = "--install-addon" ]; then
   ADDON_API="https://api.github.com/repos/Najip/OhMyKeymint-webui-addon/releases"
   ADDON_BASE="https://github.com/Najip/OhMyKeymint-webui-addon/releases/download/"
-  ADDON_ZIP="${TMPDIR:-/data/local/tmp}/omk_control_install.zip"
+  ADDON_DIR="${RKP_TEST_TMP:-$TMP_DIR}"
+  mkdir -p "$ADDON_DIR" 2>/dev/null && chmod 0700 "$ADDON_DIR" 2>/dev/null
+  ADDON_ZIP="$ADDON_DIR/omk_control_install.zip"
   addon_get() { dl_get "$1" "$2" "$3"; }
   [ -n "$(dl_tools)" ] || { echo "ADDON_RESULT=nodownloader"; exit 0; }
   rm -f "$ADDON_ZIP" "$ADDON_ZIP.json"
@@ -1529,7 +1560,10 @@ sha_of() {
 # Prints UPD_RESULT=ok|<reason>; after install also UPD_APPLY=hot (live now) or reboot (reboot needed).
 if [ "$1" = "--self-update" ]; then
   SU_BASE="https://github.com/Najip/RKP-Mfr-Auto-Match/releases/download/"
-  SU_ZIP="${RKP_TEST_TMP:-${TMPDIR:-/data/local/tmp}}/rkp_mfr_auto_update.zip"
+  SU_DIR="${RKP_TEST_TMP:-$TMP_DIR}"
+  mkdir -p "$SU_DIR" 2>/dev/null && chmod 0700 "$SU_DIR" 2>/dev/null
+  SU_ZIP="$SU_DIR/rkp_mfr_auto_update.zip"
+  SU_PART="$SU_ZIP.part"
   SU_LOG="${RKP_TEST_ADB:-/data/adb}/rkp_mfr_auto.update.log"
   # Live progress for the WebUI (read while an update runs): what the downloader tries, then the installer's own output.
   SU_PROG="${RKP_TEST_ADB:-/data/adb}/rkp_mfr_auto.update.progress"
@@ -1542,7 +1576,7 @@ if [ "$1" = "--self-update" ]; then
       { echo "- Downloading ${3##*/}"; echo "  from ${3%/*}"; } > "$SU_PROG"
       [ -n "$(dl_tools)" ] || { echo "! No downloader found on this phone" >> "$SU_PROG"; echo "UPD_RESULT=nodownloader"; exit 0; }
       DL_LOG="$SU_PROG"
-      dl_get "$3" "$SU_ZIP" || { rm -f "$SU_ZIP"; echo "! Download failed" >> "$SU_PROG"; echo "UPD_DETAIL=$DL_ERR"; echo "UPD_RESULT=nodownload"; exit 0; }
+      dl_get "$3" "$SU_ZIP" || { rm -f "$SU_ZIP" "$SU_ZIP.part"; echo "! Download failed" >> "$SU_PROG"; echo "UPD_DETAIL=$DL_ERR"; echo "UPD_RESULT=nodownload"; exit 0; }
       echo "- Downloaded $(wc -c < "$SU_ZIP" 2>/dev/null | tr -d ' ') bytes" >> "$SU_PROG"
       # Compare with the SHA-256 GitHub publishes for this file (passed in by the WebUI), when there is one.
       SU_WANT=$(printf '%s' "$4" | sed 's/^sha256://' | tr 'A-F' 'a-f')
@@ -1561,7 +1595,7 @@ if [ "$1" = "--self-update" ]; then
       echo "UPD_RESULT=ok"
       ;;
     install)
-      su_ours "$SU_ZIP" || { echo "! The file is not this module" >> "$SU_PROG"; echo "UPD_RESULT=badzip"; exit 0; }
+      su_ours "$SU_ZIP" || { rm -f "$SU_ZIP" "$SU_ZIP.part"; echo "! The file is not this module" >> "$SU_PROG"; echo "UPD_RESULT=badzip"; exit 0; }
       if [ -n "$RKP_TEST_MANAGER" ]; then MGR="$RKP_TEST_MANAGER"; else
         MGR=""
         for k in /data/adb/ksud /data/adb/ksu/bin/ksud; do [ -x "$k" ] && { MGR="$k module install"; break; }; done
@@ -1618,14 +1652,14 @@ if [ "$1" = "--restart-apps" ]; then
   if [ -s "$CAM_AUTO_FILE" ]; then
     while IFS= read -r cp; do
       case "$cp" in
-        ""|"#"*|*[!a-zA-Z0-9._-]*) continue ;;
+        ""|"#"*|"."|".."|*..*|*[!a-zA-Z0-9._-]*) continue ;;
       esac
       EXTRA_CAMS="$EXTRA_CAMS $cp"
     done < "$CAM_AUTO_FILE"
   fi
   for pkg in "$@" $EXTRA_CAMS; do
     case "$pkg" in
-      ""|*[!a-zA-Z0-9._-]*) continue ;;
+      ""|"."|".."|*..*|*[!a-zA-Z0-9._-]*) continue ;;
     esac
     case "$SEEN_PKGS" in
       *" $pkg "*) continue ;;
@@ -1748,11 +1782,11 @@ if [ "$1" = "--status" ]; then
   fi
   echo "DEV_OPTION=$DEV_OPTION"
   echo "DEV_UNTIL=$DEV_UNTIL"
-  BOOT_DBG_FILE="/dev/.rkp_mfr_auto_boot_dbg"
-  if [ ! -f "$BOOT_DBG_FILE" ]; then
-    printf '%s\n' "$DEBUG_LOG" > "$BOOT_DBG_FILE" 2>/dev/null
+  BOOT_DEBUG_LOG=$(read_boot_val "$BOOT_DBG_FILE")
+  if [ -z "$BOOT_DEBUG_LOG" ]; then
+    BOOT_DEBUG_LOG="$DEBUG_LOG"
+    write_boot_val "$BOOT_DBG_FILE" "$BOOT_DEBUG_LOG"
   fi
-  BOOT_DEBUG_LOG=$(head -n 1 "$BOOT_DBG_FILE" 2>/dev/null)
   [ "$BOOT_DEBUG_LOG" = "1" ] || BOOT_DEBUG_LOG=0
   echo "BOOT_DEBUG_LOG=$BOOT_DEBUG_LOG"
   echo "ZYGISK_BACKEND=$ZYGISK_BACKEND"
@@ -1785,10 +1819,10 @@ if [ "$1" = "--dry-run" ]; then
   exit 0
 fi
 
-# Clear pending-reboot flag and record boot-time debug log state on normal boot
+# Clear pending-reboot flag, legacy /dev markers, and record boot-time debug log state on normal boot
 if [ "$1" != "--hot-apply" ]; then
-  rm -f "$REBOOT_FLAG"
-  printf '%s\n' "$DEBUG_LOG" > /dev/.rkp_mfr_auto_boot_dbg 2>/dev/null
+  rm -f "$REBOOT_FLAG" "$IDLE_IDX_FILE" "$HOT_APPLIED_FILE" /dev/.rkp_mfr_auto_boot_dbg /dev/.rkp_mfr_auto_idle_idx 2>/dev/null
+  write_boot_val "$BOOT_DBG_FILE" "$DEBUG_LOG"
 fi
 
 if [ -z "$ZYGISK_BACKEND" ]; then
@@ -1829,7 +1863,7 @@ CUR_M=$(getprop ro.product.manufacturer 2>/dev/null)
 if [ -n "$CUR_M" ] && [ "$CUR_M" != "$MFR" ]; then
   REAL_MFR="$CUR_M"
 elif [ -f "$REAL_MFR_FILE" ]; then
-  REAL_MFR=$(head -n 1 "$REAL_MFR_FILE" 2>/dev/null)
+  REAL_MFR=$(head -n 1 "$REAL_MFR_FILE" 2>/dev/null | tr -d '\r')
 fi
 if [ -z "$REAL_MFR" ] || [ "$REAL_MFR" = "$MFR" ]; then
   for p in ro.product.system.manufacturer ro.product.odm.manufacturer ro.product.vendor.manufacturer ro.product.system_ext.manufacturer; do
@@ -1855,23 +1889,34 @@ chmod 0644 "$MFR_FILE" 2>/dev/null
 # - Stock global mode (STOCK_GLOBAL_MFR=1, only on the phones needs_stock_global names):
 #   ro.product.manufacturer is not written, so vendor parts and unlisted apps see the phone's own
 #   value; only manufacturer_for_attestation is set globally.
+PROP_CHANGED=0
 if [ -n "$RP" ]; then
   if [ "$STOCK_GLOBAL_MFR" = "0" ]; then
-    [ "$CUR_M" != "$MFR" ] && "$RP" -n ro.product.manufacturer "$MFR"
+    if [ "$CUR_M" != "$MFR" ]; then
+      "$RP" -n ro.product.manufacturer "$MFR"
+      PROP_CHANGED=1
+    fi
   elif [ "$CUR_M" = "$MFR" ] && [ -n "$REAL_MFR" ] && [ "$REAL_MFR" != "$MFR" ]; then
     # Updated without a reboot from a version that did not know this phone yet: that version wrote the
     # prop at boot. Put the phone's own value back now, and ask for a reboot, as a vendor part that is
     # already running may keep the old value until it starts again.
     "$RP" -n ro.product.manufacturer "$REAL_MFR"
+    PROP_CHANGED=1
     touch "$REBOOT_FLAG" 2>/dev/null
     dlog "stock global: put ro.product.manufacturer back to $REAL_MFR, reboot asked"
   fi
   CUR_A=$(getprop ro.product.manufacturer_for_attestation 2>/dev/null)
-  [ "$CUR_A" != "$ATTEST_MFR" ] && "$RP" -n ro.product.manufacturer_for_attestation "$ATTEST_MFR"
+  if [ "$CUR_A" != "$ATTEST_MFR" ]; then
+    "$RP" -n ro.product.manufacturer_for_attestation "$ATTEST_MFR"
+    PROP_CHANGED=1
+  fi
   if [ "$SPOOF_VENDOR_MFR" = "1" ]; then
     CUR_V=$(getprop ro.product.vendor.manufacturer 2>/dev/null)
     [ "$CUR_V" != "$MFR" ] && "$RP" -n ro.product.vendor.manufacturer "$MFR"
   fi
+fi
+if [ "$1" = "--hot-apply" ] && [ "$PROP_CHANGED" = "1" ]; then
+  write_boot_val "$HOT_APPLIED_FILE" "1"
 fi
 
 update_module_desc
@@ -1897,7 +1942,7 @@ if [ "$1" = "--hot-apply" ]; then
     fi
     while IFS= read -r cp; do
       case "$cp" in
-        ""|"#"*|*[!a-zA-Z0-9._-]*) continue ;;
+        ""|"#"*|"."|".."|*..*|*[!a-zA-Z0-9._-]*) continue ;;
       esac
       [ -n "$AM_BIN" ] && "$AM_BIN" force-stop "$cp" >/dev/null 2>&1
       rm -rf \

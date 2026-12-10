@@ -213,6 +213,21 @@ rm -rf "$T/data/user/0/org.bakasu.bakasu"
 mkdir -p "$T/data/user/0/com.rifsxd.ksunext"
 chk "issue-info: com.rifsxd.ksunext reports KernelSU Next" 'run --issue-info | grep -qx "ROOT=KernelSU Next (ksud 4.2.0-rc3)"'
 
+# --- boot state stays in /data/adb (no /dev/.rkp_mfr_auto_* oracle), hot-apply marks stale Zygote Build
+phone Xiaomi "2407FPN8EG" degas
+touch "$T/dev/.rkp_mfr_auto_boot_dbg" "$T/dev/.rkp_mfr_auto_idle_idx"
+run
+chk "boot: no /dev/.rkp_mfr_auto_* files remain" '[ ! -e "$T/dev/.rkp_mfr_auto_boot_dbg" ] && [ ! -e "$T/dev/.rkp_mfr_auto_idle_idx" ]'
+chk "boot: boot_dbg stored under /data/adb" '[ -f "$T/data/adb/rkp_mfr_auto.boot_dbg" ] && [ ! -e "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+echo Other > "$T/props/ro.product.manufacturer"
+run --hot-apply >/dev/null
+chk "hot-apply: marks hot_applied when prop changes after boot" '[ -f "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+run
+chk "boot: clears hot_applied marker" '[ ! -e "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+
+# --- --restart-apps rejects path traversal entries (., .., a..b)
+chk "restart-apps: rejects . and .. traversal" '[ "$(run --restart-apps . .. a..b)" = "STOPPED=0 AUTOSTARTED=0" ]'
+
 # --- WebUI: no switch for it, a save keeps what the script wrote, and Home explains in both languages
 H=module/webroot/index.html
 chk "WebUI: there is no switch for it" '! grep -q "stockGlobalToggle" "$H"'

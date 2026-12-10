@@ -2771,10 +2771,13 @@
   function loadInstalledVersion() {
     return ksuExec('sed -n "s/^version=//p;s/^versionCode=/code=/p" /data/adb/modules/rkp_mfr_auto/module.prop').then(function (res) {
       var out = String(res.stdout || "").replace(/\r/g, "").split("\n");
+      var ver = "", code = 0;
       for (var i = 0; i < out.length; i++) {
-        if (out[i].indexOf("code=") === 0) updInstalled.code = parseInt(out[i].slice(5), 10) || 0;
-        else if (out[i]) updInstalled.version = updInstalled.version || out[i].trim();
+        if (out[i].indexOf("code=") === 0) code = parseInt(out[i].slice(5), 10) || 0;
+        else if (out[i] && !ver) ver = out[i].trim();
       }
+      if (ver) updInstalled.version = ver;
+      if (code) updInstalled.code = code;
       renderUpdate();
     });
   }
@@ -2982,7 +2985,7 @@
 
   // ---- Progress: one bar (download 0-60 %, install 60-100 %, then the close countdown) and the live output under it.
   var PROG_FILE = "/data/adb/rkp_mfr_auto.update.progress";
-  var ZIP_FILE = "/data/local/tmp/rkp_mfr_auto_update.zip";
+  var ZIP_FILE = "/data/adb/rkp_mfr_auto_tmp/rkp_mfr_auto_update.zip";
   var FAIL_KEY = "rkp_mfr_auto_upd_failcount";
   var updFailed = "", updFailCount = 0;
   function progShow(on) { document.getElementById("updProg").style.display = on ? "flex" : "none"; }

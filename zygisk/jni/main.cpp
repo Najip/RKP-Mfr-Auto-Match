@@ -1,5 +1,6 @@
 #include <dlfcn.h>
 #include <errno.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,8 +22,10 @@ constexpr const char *kConfPath = "/data/adb/rkp_mfr_auto.conf";
 constexpr const char *kExcludePath = "/data/adb/rkp_mfr_auto.exclude";
 constexpr const char *kModePath = "/data/adb/rkp_mfr_auto.mode";
 constexpr const char *kCamAutoPath = "/data/adb/rkp_mfr_auto.cam_auto";
+constexpr const char *kHotAppliedPath = "/data/adb/rkp_mfr_auto.hot_applied";
 constexpr const char *kDebugLogPath = "/data/adb/rkp_mfr_auto.log";
 constexpr off_t kMaxLogBytes = 256 * 1024;
+static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
 
 // Detector apps compare the RKP keybox manufacturer with Build fields. They get
 // the keybox manufacturer in-process so the comparison sees one consistent
@@ -159,6 +162,7 @@ static void trim_line(char *s) {
 }
 
 static bool pkg_matches(const char *proc_name, const char *pattern) {
+    if (!proc_name || !pattern) return false;
     size_t plen = strlen(pattern);
     if (plen == 0) return false;
     if (strncmp(proc_name, pattern, plen) != 0) return false;
@@ -166,8 +170,16 @@ static bool pkg_matches(const char *proc_name, const char *pattern) {
     return next == '\0' || next == ':' || strcmp(proc_name + plen, "_zygote") == 0;
 }
 
+static bool pkg_or_subprocess(const char *proc_name, const char *pkg) {
+    if (!proc_name || !pkg) return false;
+    size_t n = strlen(pkg);
+    if (n == 0) return false;
+    return strncmp(proc_name, pkg, n) == 0 &&
+           (proc_name[n] == '\0' || proc_name[n] == ':' || proc_name[n] == '.' || strcmp(proc_name + n, "_zygote") == 0);
+}
+
 static bool file_has_package(const char *path, const char *proc_name) {
-    FILE *fp = fopen(path, "r");
+    FILE *fp = fopen(path, "re");
     if (!fp) return false;
     char line[256];
     while (fgets(line, sizeof(line), fp)) {
@@ -206,7 +218,7 @@ static bool is_blacklist_mode() {
 static bool is_detector_package(const char *proc_name) {
     if (!proc_name || proc_name[0] == '\0') return false;
     for (const char *pkg : kDetectorPackages) {
-        if (pkg_matches(proc_name, pkg)) return true;
+        if (pkg_or_subprocess(proc_name, pkg)) return true;
     }
     return false;
 }
@@ -220,7 +232,7 @@ static bool is_manager_package(const char *proc_name) {
 }
 
 static bool read_single_line(const char *path, char *out, size_t out_sz) {
-    FILE *fp = fopen(path, "r");
+    FILE *fp = fopen(path, "re");
     if (!fp) return false;
     bool ok = false;
     if (fgets(out, static_cast<int>(out_sz), fp)) {
@@ -231,6 +243,27 @@ static bool read_single_line(const char *path, char *out, size_t out_sz) {
     return ok;
 }
 
+static bool is_hot_applied_this_boot() {
+    char hot_line[128] = {0};
+    if (!read_single_line(kHotAppliedPath, hot_line, sizeof(hot_line))) return false;
+    char boot_id[128] = {0};
+    if (!read_single_line("/proc/sys/kernel/random/boot_id", boot_id, sizeof(boot_id))) return true;
+    size_t blen = strlen(boot_id);
+    return strncmp(hot_line, boot_id, blen) == 0 && hot_line[blen] == '|';
+}
+
+static bool props_already_match(const char *target_mfr) {
+    if (!target_mfr || target_mfr[0] == '\0') return true;
+    // After a hot-apply without reboot, Zygote may still hold stale pre-update Build fields.
+    if (is_hot_applied_this_boot()) return false;
+    char cur_mfr[PROP_VALUE_MAX] = {0};
+    char cur_attest[PROP_VALUE_MAX] = {0};
+    __system_property_get("ro.product.manufacturer", cur_mfr);
+    __system_property_get("ro.product.manufacturer_for_attestation", cur_attest);
+    const char *eff_attest = (cur_attest[0] != '\0') ? cur_attest : cur_mfr;
+    return strcmp(cur_mfr, target_mfr) == 0 && strcmp(eff_attest, target_mfr) == 0;
+}
+
 // Hardcoded in blacklist mode, so the list can never change what happens to them:
 // - Google's core packages keep the spoofed value (the same as in the default mode); a restored value would break them.
 // - Pixel Camera stays with its own fixer (is_camera_package, only filled on a real Pixel / Pixel based ROM). On any other
@@ -239,24 +272,23 @@ static bool read_single_line(const char *path, char *out, size_t out_sz) {
 // given the real manufacturer back ("every app except the listed ones"), integrity drops to BASIC. Play services names
 // most of its processes with a dot (com.google.android.gms.unstable is Play Integrity / DroidGuard, also .persistent,
 // .ui, ...), not only with a colon, so these are matched with both. pkg_matches (colon only) missed gms.unstable.
-static bool pkg_or_subprocess(const char *proc_name, const char *pkg) {
-    size_t n = strlen(pkg);
-    return strncmp(proc_name, pkg, n) == 0 &&
-           (proc_name[n] == '\0' || proc_name[n] == ':' || proc_name[n] == '.' || strcmp(proc_name + n, "_zygote") == 0);
-}
 static bool is_hardcoded_package(const char *proc_name) {
     return pkg_or_subprocess(proc_name, "com.google.android.gms") || pkg_or_subprocess(proc_name, "com.google.android.gsf") ||
            pkg_or_subprocess(proc_name, "com.android.vending") || pkg_matches(proc_name, "com.google.android.GoogleCamera");
 }
 
 static void append_debug_log(const char *proc_name, const CompanionReply &reply, bool stock_global, bool is_cam, bool is_wl) {
+    pthread_mutex_lock(&g_log_mu);
     struct stat st{};
-    const char *mode = "a";
+    const char *mode = "ae";
     if (stat(kDebugLogPath, &st) == 0 && st.st_size > kMaxLogBytes) {
-        mode = "w";
+        mode = "we";
     }
     FILE *lf = fopen(kDebugLogPath, mode);
-    if (!lf) return;
+    if (!lf) {
+        pthread_mutex_unlock(&g_log_mu);
+        return;
+    }
     time_t now = time(nullptr);
     struct tm tm_buf{};
     localtime_r(&now, &tm_buf);
@@ -272,6 +304,7 @@ static void append_debug_log(const char *proc_name, const CompanionReply &reply,
             stock_global ? 1 : 0, is_cam ? 1 : 0, is_wl ? 1 : 0);
     fclose(lf);
     chmod(kDebugLogPath, 0644);
+    pthread_mutex_unlock(&g_log_mu);
 }
 
 static void companion_handler(int fd) {
@@ -291,7 +324,7 @@ static void companion_handler(int fd) {
     bool spoof_vendor = false;
     bool debug_log = false;
     bool stock_global = false;
-    if (FILE *cf = fopen(kConfPath, "r")) {
+    if (FILE *cf = fopen(kConfPath, "re")) {
         char line[128];
         while (fgets(line, sizeof(line), cf)) {
             trim_line(line);
@@ -317,7 +350,11 @@ static void companion_handler(int fd) {
         // fields and immediately dlclose (zero maps).
         if (!is_cam && !is_wl) {
             if (read_single_line(kMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
-                reply.action = is_detector ? ACTION_STEALTH_SPOOF : ACTION_STEALTH_JAVA;
+                if (props_already_match(reply.target_mfr)) {
+                    reply.target_mfr[0] = '\0';
+                } else {
+                    reply.action = is_detector ? ACTION_STEALTH_SPOOF : ACTION_STEALTH_JAVA;
+                }
             }
         }
     } else {
@@ -325,8 +362,8 @@ static void companion_handler(int fd) {
         // with zero Zygisk maps.
         // - Pixel Camera (real Pixel / Pixel based ROM only) gets full native+Java restore to real_mfr.
         // - User-whitelisted apps get stealth Java restore + immediate dlclose (zero maps).
-        // - Detector apps get the keybox manufacturer in-process so their RKP checks see a
-        //   consistent Build value even though the global attestation ID follows OMK.
+        // - Detector apps get the keybox manufacturer in-process only when Build props do not
+        //   already match (e.g. OMK attestation ID override or hot-apply without reboot).
         if (is_cam) {
             if (read_single_line(kRealMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
                 reply.action = ACTION_FULL_CAMERA;
@@ -334,11 +371,19 @@ static void companion_handler(int fd) {
             }
         } else if (is_wl) {
             if (read_single_line(kRealMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
-                reply.action = ACTION_STEALTH_JAVA;
+                if (props_already_match(reply.target_mfr)) {
+                    reply.target_mfr[0] = '\0';
+                } else {
+                    reply.action = ACTION_STEALTH_JAVA;
+                }
             }
         } else if (is_detector) {
             if (read_single_line(kMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
-                reply.action = ACTION_STEALTH_SPOOF;
+                if (props_already_match(reply.target_mfr)) {
+                    reply.target_mfr[0] = '\0';
+                } else {
+                    reply.action = ACTION_STEALTH_SPOOF;
+                }
             }
         }
     }
@@ -351,7 +396,7 @@ static void companion_handler(int fd) {
 }
 
 static bool find_lib_dev_inode(const char *lib_suffix, dev_t *out_dev, ino_t *out_ino) {
-    FILE *fp = fopen("/proc/self/maps", "r");
+    FILE *fp = fopen("/proc/self/maps", "re");
     if (!fp) return false;
     char line[512];
     bool found = false;
@@ -359,7 +404,7 @@ static bool find_lib_dev_inode(const char *lib_suffix, dev_t *out_dev, ino_t *ou
         unsigned int maj = 0, min = 0;
         unsigned long long ino = 0;
         char path[256] = {0};
-        if (sscanf(line, "%*x-%*x %*4s %*x %x:%x %llu %255s", &maj, &min, &ino, path) == 4) {
+        if (sscanf(line, "%*lx-%*lx %*4s %*lx %x:%x %llu %255s", &maj, &min, &ino, path) == 4) {
             size_t plen = strlen(path);
             size_t slen = strlen(lib_suffix);
             if (plen >= slen && strcmp(path + plen - slen, lib_suffix) == 0) {
@@ -381,6 +426,24 @@ static void set_build_field(JNIEnv *env, jclass build_cls, const char *field_nam
         return;
     }
     if (!fid) return;
+    auto cur_obj = static_cast<jstring>(env->GetStaticObjectField(build_cls, fid));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (cur_obj) env->DeleteLocalRef(cur_obj);
+        return;
+    }
+    if (cur_obj) {
+        const char *cur_str = env->GetStringUTFChars(cur_obj, nullptr);
+        if (!cur_str) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(cur_obj);
+            return;
+        }
+        bool same = (strcmp(cur_str, val) == 0);
+        env->ReleaseStringUTFChars(cur_obj, cur_str);
+        env->DeleteLocalRef(cur_obj);
+        if (same) return;
+    }
     jstring jval = env->NewStringUTF(val);
     if (!jval) {
         if (env->ExceptionCheck()) env->ExceptionClear();
@@ -410,6 +473,7 @@ public:
 
         const char *raw_name = env_->GetStringUTFChars(args->nice_name, nullptr);
         if (!raw_name) {
+            if (env_->ExceptionCheck()) env_->ExceptionClear();
             api_->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
             return;
         }
@@ -463,6 +527,9 @@ public:
                 reinterpret_cast<void *>(hooked_prop_get),
                 reinterpret_cast<void **>(&orig_prop_get));
             api_->pltHookCommit();
+        }
+        if (!orig_read_callback && !orig_prop_get) {
+            api_->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
         }
     }
 

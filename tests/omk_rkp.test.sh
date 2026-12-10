@@ -148,10 +148,28 @@ check "webui no unguarded missing-id listeners" "$missing_listeners" ""
 
 # 10. SEEN_FILE signal trap exits cleanly on SIGTERM and removes temp file
 if grep -q "trap 'exit 143' TERM" module/post-fs-data.sh && \
-   grep -q 'trap '\''rc=\$?; rm -f "\$SEEN_FILE" 2>/dev/null; exit \$rc'\'' 0' module/post-fs-data.sh; then
+   grep -q 'trap '\''rc=\$?; rm -f "\$SEEN_FILE"' module/post-fs-data.sh; then
   echo "ok   post-fs-data.sh SEEN_FILE trap exits and cleans up on signal"
 else
   echo "FAIL post-fs-data.sh SEEN_FILE signal trap missing"
+  fail=1
+fi
+
+# 11. Zygisk hardening: thread-safe log mutex, O_CLOEXEC fopen, no-op skip when props match
+if grep -q 'pthread_mutex_lock(&g_log_mu)' zygisk/jni/main.cpp && \
+   grep -q 'props_already_match(' zygisk/jni/main.cpp && \
+   ! grep -qE 'fopen\([^,]+,[[:space:]]*"[raw]"' zygisk/jni/main.cpp; then
+  echo "ok   zygisk hardened (mutex, props_already_match, O_CLOEXEC)"
+else
+  echo "FAIL zygisk hardening checks failed"
+  fail=1
+fi
+
+# 12. No runtime files created under world-searchable /dev or /data/local/tmp
+if ! grep -qE '>[[:space:]]*/dev/\.rkp|ZIP_FILE = "/data/local/tmp/' module/post-fs-data.sh module/webroot/index.html; then
+  echo "ok   no runtime files written to /dev or /data/local/tmp"
+else
+  echo "FAIL runtime file leak to /dev or /data/local/tmp found"
   fail=1
 fi
 
