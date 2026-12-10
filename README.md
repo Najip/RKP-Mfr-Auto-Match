@@ -26,13 +26,23 @@ Found a problem? In the WebUI open **Settings > Report Issue**. If a keystore en
 | [Troubleshooting](docs/troubleshooting.md) | Every error code in the WebUI, what it means and what to do |
 | [Roadmap](docs/roadmap.md) | What is planned and why |
 
-<!-- rec-note:start -->
-## Companion WebUI
+## Recommended pair
 
-A separate WebUI companion for the original Oh My Keymint used to be recommended here. It has been made **private for the time being**, following disrespect directed at the project and its author, with **no timeline and no promise** that it returns public.
+[Najip/OhMyKeymint-webui-addon](https://github.com/Najip/OhMyKeymint-webui-addon): a separate KernelSU WebUI addon for the original [Oh My Keymint](https://github.com/qwq233/OhMyKeymint) by qwq233. It edits OMK's target list, trust values, device identity, filter and TEE / StrongBox keyboxes, and shows OMK's status on its first page and in the module manager.
 
-RKP Manufacturer Auto-Match is complete on its own and needs no companion to do its job. Installations that already have the companion keep working exactly as before.
-<!-- rec-note:end -->
+Installing both the original Oh My Keymint and this addon next to RKP Manufacturer Auto-Match is **optional but recommended**; the three are made to work together, and each one points to the others (the OhMyKeymint-webui-addon README recommends this module too). The installer of this module only prints a short note about them (🟢 installed / 🟡 optional, with the link); it never asks, installs or changes anything for them.
+
+The Home tab here has a **Recommended modules** card for it: 🔗 **Connected** when it is installed, 🟡 yellow with an **Install** button when it is not. The button downloads the latest full release from GitHub, or the newest pre-release while there is no full release yet, and never a canary build (that repository only, checked to be the addon) and installs it with your module manager, no browser needed. If it fails, nothing is changed.
+
+
+### Better together (optional)
+
+Each module works on its own. Installed together, they also:
+
+- **Apply a new keybox right away.** A keybox you apply, restore or remove in the addon's Keybox tab is applied in RKP-Mfr-Auto-Match at once (its Hot Apply), so the manufacturer props follow the keybox without a reboot.
+- **Check each other.** The addon's **Health** tab has a row for RKP-Mfr-Auto-Match: whether its manufacturer props match your keybox, whether it needs Zygisk, and an **Apply keybox in RKP** button if it has not caught up.
+- **Share updates.** With the update check on, each WebUI shows the other module's update at the top of its first page, with a button that opens the other WebUI in the same manager (KernelSU and its forks, APatch, MMRL, WebUI X, KsuWebUI).
+- **Show the link.** The recommended-module card says 🔗 **Connected** when the other one is installed, 🟡 with an **Install** button when it is not.
 
 ## Roadmap
 

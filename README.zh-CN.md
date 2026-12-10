@@ -26,13 +26,23 @@
 | [故障排查](docs/zh-CN/troubleshooting.md) | WebUI 中每个错误代码的含义与处理方法 |
 | [路线图](docs/roadmap.md) | 计划内容与原因（英文） |
 
-<!-- rec-note:start -->
-## 配套 WebUI
+## 推荐搭配
 
-这里原本推荐一个用于原版 Oh My Keymint 的独立 WebUI 配套模块。由于针对本项目及其作者的不尊重，它已**暂时设为私有**，**没有时间表，也不承诺**会重新公开。
+[Najip/OhMyKeymint-webui-addon](https://github.com/Najip/OhMyKeymint-webui-addon)：原版 [Oh My Keymint](https://github.com/qwq233/OhMyKeymint)（qwq233）的独立 KernelSU WebUI 附加模块。可编辑 OMK 的目标列表、信任值、设备身份、过滤以及 TEE / StrongBox keybox，并在其首页和模块管理器中显示 OMK 状态。
 
-RKP Manufacturer Auto-Match 本身即为完整功能，无需任何配套模块即可工作。已安装配套模块的用户，一切照常运作。
-<!-- rec-note:end -->
+在 RKP Manufacturer Auto-Match 之外同时安装原版 Oh My Keymint 和这个附加模块是**可选但推荐的**；三者可以配合使用，并且互相推荐（OhMyKeymint-webui-addon 的 README 也推荐本模块）。本模块的安装程序只会打印一条简短说明（🟢 已安装 / 🟡 可选，附链接），不会询问，也不会为它们安装或更改任何东西。
+
+本模块的主页有对应的**推荐模块**卡片：已安装时显示 🔗 **已连接**，未安装时显示 🟡 黄色和**安装**按钮。按钮会从 GitHub 下载最新的正式版；还没有正式版时下载最新的预发布版，绝不下载 Canary 构建（仅限该仓库，并校验确为该附加模块），再通过你的模块管理器安装，无需浏览器。失败时不会更改任何内容。
+
+
+### 一起使用更好（可选）
+
+每个模块都能单独使用。一起安装时还能：
+
+- **立即应用新的密钥库。** 在附加模块的密钥库标签中应用、恢复或删除密钥库后，会立即在 RKP-Mfr-Auto-Match 中应用（它的“立即应用”），制造商属性无需重启即可跟随密钥库。
+- **互相检查。** 附加模块的**健康**标签有一行检查 RKP-Mfr-Auto-Match：制造商属性是否与你的密钥库一致、是否需要 Zygisk；若它尚未跟上，会提供 **在 RKP 中应用密钥库** 按钮。
+- **共享更新。** 开启更新检查后，每个 WebUI 都会在首页顶部显示另一个模块的更新，并带有在同一管理器中打开对方 WebUI 的按钮（KernelSU 及其分支、APatch、MMRL、WebUI X、KsuWebUI）。
+- **显示连接。** 已安装另一个模块时，推荐模块卡片显示 🔗 **已连接**；未安装时显示 🟡 和 **安装** 按钮。
 
 ## 路线图
 

@@ -880,15 +880,32 @@
         <div id="appsContent" class="setting-desc" data-i18n="common.loading">Checking installed apps...</div>
       </div>
 
-      <!-- rec-note:start -->
-      <div class="card" id="recCard" style="display:none">
-        <div class="card-title" data-i18n="rec.title">Companion WebUI</div>
-        <p class="setting-desc" style="margin:2px 0 10px;" data-i18n="rec.privateNote">The companion WebUI is private for the time being, with no promise of return. This module works fully on its own.</p>
-        <div class="actions" style="margin-top:0;">
-          <button type="button" class="btn-chip" id="recDismiss" data-i18n="sb.dismiss">Dismiss</button>
+      <div class="card" id="recCard">
+        <div class="card-title" data-i18n="rec.title">Recommended modules</div>
+        <div class="app-list">
+          <div class="app-item">
+            <div class="app-info">
+              <div class="app-name">OhMyKeymint-webui-addon</div>
+              <div class="setting-desc" style="margin:2px 0 0;" data-i18n="rec.omkui.desc">WebUI for Oh My Keymint: targets, trust, device, filter and keyboxes. The recommended pair.</div>
+              <!-- under the text: a long canary version next to it squeezed the description into a narrow column -->
+              <span id="recOmkUi" class="pill warn" style="margin-top:6px;word-break:break-all;">...</span>
+            </div>
+          </div>
+        </div>
+        <!-- what the pair adds; the title says whether they already work together -->
+        <div class="rec-pair">
+          <div class="setting-title" id="recPairTitle" data-i18n="rec.pairOff" style="font-size:13px;">Installed together, they also:</div>
+          <ul>
+            <li data-i18n="rec.pair.1">A keybox you change in its WebUI is applied here right away</li>
+            <li data-i18n="rec.pair.2">Its Health tab checks that this module's manufacturer props match your keybox</li>
+            <li data-i18n="rec.pair.3">Each WebUI shows the other one's updates and can open it</li>
+          </ul>
+        </div>
+        <div class="setting-desc" style="margin-top:8px;" data-i18n="rec.optional">Optional: each module works on its own. Together is the ideal setup.</div>
+        <div id="recOmkUiActions" style="display:none; margin-top:10px;">
+          <button type="button" class="btn-chip primary" id="recOmkUiInstall" data-i18n="rec.install">Install</button>
         </div>
       </div>
-      <!-- rec-note:end -->
 
       <div class="card" id="conflictCard" style="display:none;">
         <div class="card-title" data-i18n="card.conflicts">Possible Conflicts</div>
@@ -1289,8 +1306,7 @@
       "sb.body": "Your phone supports StrongBox (hardware-backed keystore). RKP Manufacturer Auto-Match only matches the manufacturer props to your keybox; it does not provide or fix StrongBox attestation. Detector apps (like Duck Detector) may still show StrongBox in red: this module is not the cause and cannot fix it, because it serves a different purpose. That part depends on your keystore module and the StrongBox keybox it serves.",
       "sb.ack": "I understand.",
       "sb.dismiss": "Dismiss",
-      "rec.title": "Companion WebUI",
-      "rec.privateNote": "The companion WebUI is private for the time being, with no promise of return. This module works fully on its own.",
+      "rec.title": "Recommended modules",
       "rec.omkui.desc": "WebUI for Oh My Keymint: targets, trust, device, filter and keyboxes. The recommended pair.",
       "rec.installed": "Installed {version}",
       "rec.connected": "Connected {version}",
@@ -1595,8 +1611,7 @@
       "sb.body": "你的手机支持 StrongBox（硬件级密钥库）。RKP Manufacturer Auto-Match 只负责让厂商属性与你的 keybox 保持一致，并不提供或修复 StrongBox 认证。检测器应用（如 Duck Detector）仍可能把 StrongBox 显示为红色：原因不在本模块，本模块用途不同，也无法修复。这取决于你的密钥库模块及其提供的 StrongBox keybox。",
       "sb.ack": "我已了解。",
       "sb.dismiss": "关闭提示",
-      "rec.title": "配套 WebUI",
-      "rec.privateNote": "配套 WebUI 目前为私有，不承诺恢复公开。本模块可完全独立工作。",
+      "rec.title": "推荐模块",
       "rec.omkui.desc": "Oh My Keymint 的 WebUI：目标、信任、设备、过滤和 keybox。推荐搭配。",
       "rec.installed": "已安装 {version}",
       "rec.connected": "已连接 {version}",
@@ -2834,7 +2849,7 @@
   var updAuto = false, updLater = [], crossUpd = null;
   // The companion module (OMK WebUI addon). Its WebUI writes this note when it finds a newer version on its chosen
   // channel (any install of it removes the note). While linked to the OhMyKeymint card its WebUI opens from that card.
-  var ADDON = { id: "omk_control", ids: "omk_control oh_my_keymint", name: "OMK WebUI addon", note: "/data/adb/.rkp_companion_private", repo: "" };
+  var ADDON = { id: "omk_control", ids: "omk_control oh_my_keymint", name: "OMK WebUI addon", note: "/data/adb/omk_control/self_update.note", repo: "https://github.com/Najip/OhMyKeymint-webui-addon" };
   var CROSS_SH = "/data/adb/modules/rkp_mfr_auto/crosswebui.sh";
   var CROSS_OUT = "/data/adb/rkp_mfr_auto.cross";
   function b64utf8(str) { return btoa(unescape(encodeURIComponent(str))); }
@@ -3413,15 +3428,6 @@
 
   // Recommended pair: the OMK WebUI addon. Green when installed, yellow when not.
   function loadRecommended() {
-    var card = document.getElementById("recCard");
-    if (!card) return Promise.resolve();
-    if (Date.now() > Date.parse("2026-12-24T00:00:00+07:00")) { card.style.display = "none"; return Promise.resolve(); }
-    var dismissed = false; try { dismissed = localStorage.getItem("rkpCompanionNoteDismissed") === "1"; } catch (e) {}
-    if (dismissed) { card.style.display = "none"; return Promise.resolve(); }
-    card.style.display = "";
-    var dBtn = document.getElementById("recDismiss");
-    if (dBtn && !dBtn._wired) { dBtn._wired = true; dBtn.addEventListener("click", function () { try { localStorage.setItem("rkpCompanionNoteDismissed", "1"); } catch (e) {} card.style.display = "none"; }); }
-    return Promise.resolve();
     var cmd = 'L=/data/adb/modules/omk_control; P=/data/adb/modules_update/omk_control; ' +
       'if [ -f "$P/module.prop" ]; then echo "pending|$(sed -n "s/^version=//p" "$P/module.prop" | head -n 1)"; ' +
       'elif [ -f "$L/module.prop" ] && [ ! -f "$L/remove" ]; then echo "installed|$(sed -n "s/^version=//p" "$L/module.prop" | head -n 1)"; ' +
