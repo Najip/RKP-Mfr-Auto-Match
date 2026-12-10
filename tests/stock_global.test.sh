@@ -127,6 +127,17 @@ chk "Meizu 22: set as on any other phone" '[ "$(prop ro.product.manufacturer)" =
 phone meizu "MEIZU 21 Pro" meizu21pro
 run
 chk "Meizu 21 Pro: set as on any other phone" '[ "$(prop ro.product.manufacturer)" = Google ]'
+
+# --- Samsung: the whole brand, any model (its stock camera breaks off-brand, #21)
+phone samsung "SM-S928B" e3q
+run
+chk "Samsung S928B: ro.product.manufacturer left stock" '[ "$(prop ro.product.manufacturer)" = samsung ]'
+chk "Samsung S928B: the settings file tells the Zygisk part" 'grep -qx "STOCK_GLOBAL_MFR=1" "$CONF"'
+chk "Samsung S928B: manufacturer_for_attestation is still set" '[ "$(prop ro.product.manufacturer_for_attestation)" = Google ]'
+phone samsung "SM-A546E" a54x
+run
+chk "Samsung A54 (any model): left stock too" '[ "$(prop ro.product.manufacturer)" = samsung ]'
+
 phone Xiaomi "MEIZU 20" meizu20
 run
 chk "the model name on another maker's phone: set" '[ "$(prop ro.product.manufacturer)" = Google ]'

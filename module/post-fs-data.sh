@@ -147,16 +147,17 @@ detect_zygisk_backend() {
 ZYGISK_BACKEND=$(detect_zygisk_backend)
 
 # Phones that need ro.product.manufacturer left as the phone maker set it. A vendor part there reads the
-# prop and breaks on another value: the camera service of a Meizu 20 aborts, so the phone's own camera
-# closes at once (issue #14). Such a part is a native vendor process, not an app, and Zygisk never enters
-# it, so no app list can help. Like the Pixel Camera fix this is decided here, from the phone itself, with
-# no switch for the user. To add a phone: one more line in the second "case".
-# Vendor props are read first: this module never writes them.
+# prop and breaks on another value: the camera service of a Meizu 20 (issue #14) or of any Samsung (issue
+# #21) aborts, so the phone's own camera closes at once. Such a part is a native vendor process, not an
+# app, and Zygisk never enters it, so no app list can help. Like the Pixel Camera fix this is decided here,
+# from the phone itself, with no switch for the user. To add one: a whole brand goes in the first "case"
+# (as Samsung), a single model in the second. Vendor props are read first: this module never writes them.
 needs_stock_global() {
   _v=$(getprop ro.product.vendor.manufacturer 2>/dev/null)
   [ -n "$_v" ] || _v=$(getprop ro.product.brand 2>/dev/null)
-  case "$_v" in
-    [Mm][Ee][Ii][Zz][Uu]) ;;
+  case "$(printf '%s' "$_v" | tr 'A-Z' 'a-z')" in
+    samsung) return 0 ;;   # every Samsung: the stock camera (com.sec.android.app.camera) breaks off-brand (#21)
+    meizu) ;;              # Meizu: only the 20 family, model-gated below (the 22 is fine)
     *) return 1 ;;
   esac
   for _p in ro.product.vendor.model ro.product.model ro.product.system.model ro.product.vendor.device ro.product.device ro.product.name; do
