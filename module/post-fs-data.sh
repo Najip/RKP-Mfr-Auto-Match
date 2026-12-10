@@ -16,6 +16,9 @@ UPD_NOTE_FILE="/data/adb/rkp_mfr_auto.update.note"
 BOOT_DBG_FILE="/data/adb/rkp_mfr_auto.boot_dbg"
 IDLE_IDX_FILE="/data/adb/rkp_mfr_auto.idle_idx"
 HOT_APPLIED_FILE="/data/adb/rkp_mfr_auto.hot_applied"
+# Advanced opt-in (no WebUI switch, on purpose): when this marker file exists, per-app mode is forced
+# on any phone (see the STOCK_GLOBAL_MFR block below). Create it from a root shell to turn it on.
+PER_APP_FILE="/data/adb/rkp_mfr_auto.per_app"
 TMP_DIR="/data/adb/rkp_mfr_auto_tmp"
 MODPROP="$MODDIR/module.prop"
 
@@ -184,11 +187,17 @@ if [ -f "$CONF" ]; then
   done < "$CONF"
 fi
 [ "$DEBUG_LOG" = "1" ] || DEBUG_LOG=0
-# STOCK_GLOBAL_MFR is never the user's choice: it is 1 on the phones above and 0 everywhere else. It is
-# kept in the config only because the Zygisk part reads it there: with 1, the apps that need the keybox's
-# manufacturer get it inside their own process, as ro.product.manufacturer is not written.
+# STOCK_GLOBAL_MFR is decided here, not in the WebUI: it is 1 on the phones needs_stock_global names, and
+# also whenever the advanced marker file (PER_APP_FILE) is present. It is kept in the config only because
+# the Zygisk part reads it there: with 1, the apps that need the keybox's manufacturer get it inside their
+# own process, as ro.product.manufacturer is not written globally (so vendor parts, banking and RCS apps
+# keep the phone's own manufacturer and are never disturbed). There is deliberately no WebUI toggle: in
+# per-app mode an app that is neither a built-in detector nor on the Apps list is NOT spoofed, so flipping
+# this blind can quietly change which apps pass. Enable it from a root shell instead:
+#   touch /data/adb/rkp_mfr_auto.per_app   (delete the file to return to the global default)
 STOCK_GLOBAL_MFR=0
 needs_stock_global && STOCK_GLOBAL_MFR=1
+[ -f "$PER_APP_FILE" ] && STOCK_GLOBAL_MFR=1
 # The vendor prop toggle is hidden from the WebUI and forced off. Only rewrite
 # the config during a boot/apply run: read-only modes (--keybox, --status,
 # --list-apps, --export-log...) must not consume the old value before

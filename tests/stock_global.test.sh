@@ -163,6 +163,19 @@ printf 'SPOOF_VENDOR_MFR=0\nSTOCK_GLOBAL_MFR=0\nDEBUG_LOG=0\n' > "$CONF"
 run
 chk "Meizu 20, file says 0: boot puts 1 back" 'grep -qx "STOCK_GLOBAL_MFR=1" "$CONF" && ! wrote ro.product.manufacturer'
 
+# --- advanced per-app opt-in: the marker file forces STOCK_GLOBAL_MFR=1 on any phone (no WebUI toggle)
+PERAPP="$T/data/adb/rkp_mfr_auto.per_app"
+phone Xiaomi "2407FPN8EG" degas
+: > "$PERAPP"
+run
+chk "per-app marker: ro.product.manufacturer left stock" '[ "$(prop ro.product.manufacturer)" = Xiaomi ] && ! wrote ro.product.manufacturer'
+chk "per-app marker: manufacturer_for_attestation is still set" '[ "$(prop ro.product.manufacturer_for_attestation)" = Google ]'
+chk "per-app marker: the settings file tells the Zygisk part" 'grep -qx "STOCK_GLOBAL_MFR=1" "$CONF"'
+chk "per-app marker: status says STOCK_GLOBAL_MFR=1" 'run --status | grep -qx "STOCK_GLOBAL_MFR=1"'
+rm -f "$PERAPP"
+run
+chk "per-app marker gone: boot returns to the global default" 'grep -qx "STOCK_GLOBAL_MFR=0" "$CONF" && [ "$(prop ro.product.manufacturer)" = Google ]'
+
 # --- installer: an update carries the value over and still resets the old vendor toggle
 sed -n '/^OLD_CONF=/,/^# Show the pending reboot/p' module/customize.sh | sed "s#/data/adb/#$T/data/adb/#g" > "$T/inst.sh"
 inst() { ( ui_print() { echo "$*"; }; REBOOT_FLAG="$T/data/adb/rkp_mfr_auto.reboot"; . "$T/inst.sh"; echo "NEED_REBOOT=$NEED_REBOOT" ); }
