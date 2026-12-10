@@ -187,7 +187,46 @@ for v in "" "until=" "until=soon" "until=12x" "forever" 'until=$(id)'; do
   printf '%s\n' "$v" > "$DEVF"
   chk "dev: flag '$v' is not a known form: off, removed" 'run --status | grep -qx "DEV_OPTION=0" && [ ! -e "$DEVF" ]'
 done
-chk "dev: uninstall removes the flag" 'grep -q "/data/adb/rkp_mfr_auto.dev" module/uninstall.sh'
+printf 'until=%s\r\n' "$((now + 7 * 86400))" > "$DEVF"
+chk "dev: CRLF flag file still parses cleanly" 'run --status | grep -qx "DEV_OPTION=1"'
+chk "dev: uninstall removes the flag and runtime state" 'grep -q "/data/adb/rkp_mfr_auto.dev" module/uninstall.sh && grep -q "/data/adb/rkp_mfr_auto.strongbox_ack" module/uninstall.sh && grep -q "/data/adb/rkp_mfr_auto.cross" module/uninstall.sh'
+
+# --- omk_control (WebUI addon) must not count as a second keystore module (no false multi_module warning)
+phone Xiaomi "2407FPN8EG" degas
+mkdir -p "$T/data/adb/modules/omk_control"
+printf 'id=omk_control\nname=OhMyKeymint-webui-addon\nauthor=Najip\nversion=v1\n' > "$T/data/adb/modules/omk_control/module.prop"
+st=$(run --status)
+chk "omk_control: does not trigger multi_module warning" 'printf "%s\n" "$st" | grep -qx "WARNINGS="'
+chk "omk_control: not listed as a keystore module" '! printf "%s\n" "$st" | grep -q "omk_control"'
+
+# --- --issue-info: root manager fork detection (BakaSU / ReSukiSU, KernelSU Next, plain KernelSU)
+phone Xiaomi "2407FPN8EG" degas
+printf '#!/bin/sh\n[ "$1" = "-V" ] && { echo "ksud 4.2.0-rc3"; exit 0; }\nexit 1\n' > "$T/data/adb/ksud"
+chmod 755 "$T/data/adb/ksud"
+chk "issue-info: plain ksud reports KernelSU" 'run --issue-info | grep -qx "ROOT=KernelSU (ksud 4.2.0-rc3)"'
+mkdir -p "$T/data/user/0/com.resukisu.resukisu"
+chk "issue-info: com.resukisu.resukisu reports BakaSU (ReSukiSU)" 'run --issue-info | grep -qx "ROOT=BakaSU (ReSukiSU) (ksud 4.2.0-rc3)"'
+rm -rf "$T/data/user/0/com.resukisu.resukisu"
+mkdir -p "$T/data/user/0/org.bakasu.bakasu"
+chk "issue-info: org.bakasu.bakasu reports BakaSU (ReSukiSU)" 'run --issue-info | grep -qx "ROOT=BakaSU (ReSukiSU) (ksud 4.2.0-rc3)"'
+rm -rf "$T/data/user/0/org.bakasu.bakasu"
+mkdir -p "$T/data/user/0/com.rifsxd.ksunext"
+chk "issue-info: com.rifsxd.ksunext reports KernelSU Next" 'run --issue-info | grep -qx "ROOT=KernelSU Next (ksud 4.2.0-rc3)"'
+
+# --- boot state stays in /data/adb (no /dev/.rkp_mfr_auto_* oracle), hot-apply marks stale Zygote Build
+phone Xiaomi "2407FPN8EG" degas
+touch "$T/dev/.rkp_mfr_auto_boot_dbg" "$T/dev/.rkp_mfr_auto_idle_idx"
+run
+chk "boot: no /dev/.rkp_mfr_auto_* files remain" '[ ! -e "$T/dev/.rkp_mfr_auto_boot_dbg" ] && [ ! -e "$T/dev/.rkp_mfr_auto_idle_idx" ]'
+chk "boot: boot_dbg stored under /data/adb" '[ -f "$T/data/adb/rkp_mfr_auto.boot_dbg" ] && [ ! -e "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+echo Other > "$T/props/ro.product.manufacturer"
+run --hot-apply >/dev/null
+chk "hot-apply: marks hot_applied when prop changes after boot" '[ -f "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+run
+chk "boot: clears hot_applied marker" '[ ! -e "$T/data/adb/rkp_mfr_auto.hot_applied" ]'
+
+# --- --restart-apps rejects path traversal entries (., .., a..b)
+chk "restart-apps: rejects . and .. traversal" '[ "$(run --restart-apps . .. a..b)" = "STOPPED=0 AUTOSTARTED=0" ]'
 
 # --- WebUI: no switch for it, a save keeps what the script wrote, and Home explains in both languages
 H=module/webroot/index.html

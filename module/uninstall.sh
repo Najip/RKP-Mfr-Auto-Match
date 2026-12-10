@@ -14,9 +14,20 @@ rm -f /data/adb/rkp_mfr_auto.conf \
       /data/adb/rkp_mfr_auto.cam_auto.tmp \
       /data/adb/rkp_mfr_auto.reboot \
       /data/adb/rkp_mfr_auto.dev \
+      /data/adb/rkp_mfr_auto.cross \
+      /data/adb/rkp_mfr_auto.strongbox_ack \
       /data/adb/rkp_mfr_auto.update.log \
+      /data/adb/rkp_mfr_auto.update_autocheck \
+      /data/adb/rkp_mfr_auto.update_cache.json \
+      /data/adb/rkp_mfr_auto.update_later \
+      /data/adb/rkp_mfr_auto.boot_dbg \
+      /data/adb/rkp_mfr_auto.idle_idx \
+      /data/adb/rkp_mfr_auto.hot_applied \
       /data/adb/rkp_mfr_auto.log
-rm -f /data/adb/rkp_mfr_auto.seen.*
-rm -rf /data/adb/rkp_mfr_auto_export /data/adb/rkp_mfr_auto_backup
-rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update.progress
+rm -f /data/adb/rkp_mfr_auto.seen.* /data/adb/rkp_mfr_auto.cam_auto.*.tmp /data/adb/rkp_mfr_auto.cross.tmp /data/adb/rkp_mfr_auto.*.restore.tmp
+rm -rf /data/adb/rkp_mfr_auto_export /data/adb/rkp_mfr_auto_backup /data/adb/rkp_mfr_auto_tmp
+rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update.progress /data/adb/rkp_mfr_auto.update.progress.rc
+rm -f /dev/.rkp_mfr_auto_boot_dbg /dev/.rkp_mfr_auto_idle_idx \
+      /data/local/tmp/rkp_mfr_auto_update.zip /data/local/tmp/rkp_mfr_auto_update.zip.part \
+      /data/local/tmp/omk_control_install.zip /data/local/tmp/omk_control_install.zip.json
 exit 0

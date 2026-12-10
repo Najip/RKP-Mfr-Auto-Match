@@ -5,8 +5,12 @@ ui_print "- Installing RKP Manufacturer Auto-Match (Zygisk)"
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/backup.sh" 0 0 0755
-# Any install brings the module up to date: drop the "update available" note on the module card.
-rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update_cache.json 2>/dev/null
+# Any install brings the module up to date: drop the "update available" note on the module card
+# and remove legacy files from world-searchable /dev and /data/local/tmp paths.
+rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update_cache.json \
+      /dev/.rkp_mfr_auto_boot_dbg /dev/.rkp_mfr_auto_idle_idx \
+      /data/local/tmp/rkp_mfr_auto_update.zip /data/local/tmp/rkp_mfr_auto_update.zip.part \
+      /data/local/tmp/omk_control_install.zip /data/local/tmp/omk_control_install.zip.json 2>/dev/null
 
 # Run a module script with the KernelSU BusyBox when it is available, so
 # install-time and boot-time behaviour match across root managers.

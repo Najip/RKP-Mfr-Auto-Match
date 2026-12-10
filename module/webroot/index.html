@@ -283,6 +283,9 @@
       padding: 14px 16px;
       margin-bottom: 12px;
       border: 1px solid transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
     }
 
     .status-banner.ok {
@@ -2364,7 +2367,10 @@
       document.getElementById("stockNote").style.display = data.STOCK_GLOBAL_MFR === "1" ? "" : "none";
       document.getElementById("bootLog").textContent = data.LAST_LOG || "-";
       document.getElementById("debugLogToggle").checked = debugLog;
-      if (data.DEV_OPTION === "1") { devUnlocked = true; devUntil = data.DEV_UNTIL || ""; }   // kept from an earlier visit
+      if (!devTouched) {
+        if (data.DEV_OPTION === "1") { devUnlocked = true; devUntil = data.DEV_UNTIL || ""; }   // kept from an earlier visit
+        else { devUnlocked = false; devUntil = ""; }
+      }
       syncDebugUiState();
       syncDevUi();
       loadDebugLog();
@@ -2780,10 +2786,13 @@
   function loadInstalledVersion() {
     return ksuExec('sed -n "s/^version=//p;s/^versionCode=/code=/p" /data/adb/modules/rkp_mfr_auto/module.prop').then(function (res) {
       var out = String(res.stdout || "").replace(/\r/g, "").split("\n");
+      var ver = "", code = 0;
       for (var i = 0; i < out.length; i++) {
-        if (out[i].indexOf("code=") === 0) updInstalled.code = parseInt(out[i].slice(5), 10) || 0;
-        else if (out[i]) updInstalled.version = updInstalled.version || out[i].trim();
+        if (out[i].indexOf("code=") === 0) code = parseInt(out[i].slice(5), 10) || 0;
+        else if (out[i] && !ver) ver = out[i].trim();
       }
+      if (ver) updInstalled.version = ver;
+      if (code) updInstalled.code = code;
       renderUpdate();
     });
   }
@@ -2943,7 +2952,7 @@
   // new one when it is opened again, so a short countdown (cancellable) closes it. Only a known root manager is ever
   // closed; for anything else the WebUI just closes itself.
   var CLOSE_SECS = 8;
-  var MANAGER_PKGS = ["me.weishu.kernelsu", "com.rifsxd.ksunext", "com.sukisu.nova", "com.sukisu.ultra", "com.resukisu.resukisu", "me.bmax.apatch", "com.topjohnwu.magisk", "com.dergoogler.mmrl.wx", "com.dergoogler.mmrl", "io.github.a13e300.ksuwebui"];
+  var MANAGER_PKGS = ["me.weishu.kernelsu", "com.rifsxd.ksunext", "com.sukisu.nova", "com.sukisu.ultra", "com.resukisu.resukisu", "org.bakasu.bakasu", "me.bmax.apatch", "com.topjohnwu.magisk", "com.dergoogler.mmrl.wx", "com.dergoogler.mmrl", "io.github.a13e300.ksuwebui"];
   var closeTimer = null;
   var closeLeft = 0;
   function closeButtons(on) {
@@ -2991,7 +3000,7 @@
 
   // ---- Progress: one bar (download 0-60 %, install 60-100 %, then the close countdown) and the live output under it.
   var PROG_FILE = "/data/adb/rkp_mfr_auto.update.progress";
-  var ZIP_FILE = "/data/local/tmp/rkp_mfr_auto_update.zip";
+  var ZIP_FILE = "/data/adb/rkp_mfr_auto_tmp/rkp_mfr_auto_update.zip";
   var FAIL_KEY = "rkp_mfr_auto_upd_failcount";
   var updFailed = "", updFailCount = 0;
   function progShow(on) { document.getElementById("updProg").style.display = on ? "flex" : "none"; }
@@ -3121,7 +3130,7 @@
   // is on) in Settings > Debug Logging, and a fourth tab, Diagnostics, with the Props Health Check. Everyone else
   // reports through Report Issue. Documented in docs/dev/internals/webui/developer-option.md only, on purpose.
   var DEV_DAYS = 7, DEV_TAPS = 5, DEV_TAPS_KEEP = 15;
-  var devUnlocked = false, devUntil = "", devTaps = 0, devTimer = null, devBusy = false;
+  var devUnlocked = false, devUntil = "", devTaps = 0, devTimer = null, devBusy = false, devTouched = false;
   function devDay(sec) {
     var d = new Date(sec * 1000);
     return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
@@ -3139,6 +3148,7 @@
     document.getElementById("devHint").style.display = on ? "none" : "block";
   }
   function devSet(until) {   // "" = off
+    devTouched = true;
     devUnlocked = until !== "";
     devUntil = until;
     if (until === "") ksuExec('rm -f "' + DEV_FLAG + '"');
@@ -3146,7 +3156,8 @@
     if (!devUnlocked && document.getElementById("tab-diag").classList.contains("active")) switchTab("home");
     syncDevUi();
   }
-  function devTap() {
+  function devTap(e) {
+    if (e && e.target && e.target.id === "statusHelp") return;
     devTaps += 1;
     clearTimeout(devTimer);
     devTimer = setTimeout(function () { devTaps = 0; }, 2000);
@@ -3724,11 +3735,11 @@
   });
   document.getElementById("updInstallBtn").addEventListener("click", function () { installUpdate(); });
   var addonBusy = false;
-  document.getElementById("recOmkUiInstall").addEventListener("click", function () {
+  var recInstallBtn = document.getElementById("recOmkUiInstall");
+  if (recInstallBtn) recInstallBtn.addEventListener("click", function () {
     if (addonBusy) return;
     addonBusy = true;
-    var btn = document.getElementById("recOmkUiInstall");
-    btn.disabled = true;
+    recInstallBtn.disabled = true;
     showToast(t("rec.installing"));
     ksuExec(runScriptCmd("--install-addon")).then(function (res) {
       var m = /ADDON_RESULT=(\S+)/.exec(String(res.stdout || ""));
@@ -3736,7 +3747,7 @@
       if (r === "ok") showToast(t("rec.done"));
       else showToast(t("rec.failed", { why: withDetail(r, res.stdout, "ADDON") }), 9000, ADD_CODE[r] || "ADD-08");
       addonBusy = false;
-      btn.disabled = false;
+      recInstallBtn.disabled = false;
       loadRecommended();
     });
   });
