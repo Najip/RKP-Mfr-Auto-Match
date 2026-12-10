@@ -15,6 +15,24 @@ DEBUG_LOG_FILE="/data/adb/rkp_mfr_auto.log"
 UPD_NOTE_FILE="/data/adb/rkp_mfr_auto.update.note"
 MODPROP="$MODDIR/module.prop"
 
+# name= of <dir>/module.prop into $MN with shell built-ins only, the same text as grep -i '^name=' | head -n 1 |
+# cut -d= -f2- | tr -d '\r' | sed (blanks trimmed) gave. Step 6 below reads it for every module: five processes per
+# module made the boot slow on phones where the scan gets that far (no known Zygisk provider).
+_CR=$(printf '\r'); _WSP=$(printf ' \t\v\f')
+mnamev() {
+  MN=""
+  { while IFS= read -r _l || [ -n "$_l" ]; do
+      case "$_l" in
+        [Nn][Aa][Mm][Ee]=*)
+          MN=${_l#*=}
+          while :; do case "$MN" in *"$_CR"*) MN=${MN%%"$_CR"*}${MN#*"$_CR"} ;; *) break ;; esac; done
+          MN=${MN#"${MN%%[!$_WSP]*}"}; MN=${MN%"${MN##*[!$_WSP]}"}
+          return 0 ;;
+      esac
+    done < "$1/module.prop"; } 2>/dev/null
+  return 0
+}
+
 detect_zygisk_backend() {
   # 1. Built-in NyaZygisk in SukiSU Nova (suppresses external providers in memory when enabled)
   if [ -x /data/adb/ksud ] && [ ! -f /data/adb/ksu/zygisk.json ] && [ ! -f /data/adb/ksu/bin/folkzygisk ]; then
@@ -48,8 +66,7 @@ detect_zygisk_backend() {
     [ -n "$id" ] || continue
     d="/data/adb/modules/$id"
     if [ -d "$d" ] && [ ! -f "$d/disable" ] && [ ! -f "$d/remove" ]; then
-      mname=""
-      [ -f "$d/module.prop" ] && mname=$(grep -iE '^name=' "$d/module.prop" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+      mnamev "$d"; mname=$MN
       echo "${mname:-$label}"
       return
     fi
@@ -92,8 +109,7 @@ detect_zygisk_backend() {
     [ -d "$d/zygisk" ] && continue
     bname="${d##*/}"
     [ "$bname" = "rkp_mfr_auto" ] && continue
-    mname=""
-    [ -f "$d/module.prop" ] && mname=$(grep -iE '^name=' "$d/module.prop" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    mnamev "$d"; mname=$MN
     # Structural check: real Zygisk providers ship libzygisk.so or zygiskd/zygisk binaries
     for f in "$d"/lib64/libzygisk*.so "$d"/lib/libzygisk*.so "$d"/bin/*zygisk* "$d"/zygiskd; do
       if [ -f "$f" ]; then
@@ -102,8 +118,8 @@ detect_zygisk_backend() {
       fi
     done
     # Name fallback for future Zygisk providers (already excluded consumer modules with zygisk/)
-    case "$(printf '%s %s' "$bname" "$mname" | tr 'A-Z' 'a-z')" in
-      *zygisk*)
+    case "$bname $mname" in   # in any case: each letter both ways, no tr process
+      *[Zz][Yy][Gg][Ii][Ss][Kk]*)
         echo "${mname:-$bname}"
         return
         ;;
@@ -120,7 +136,15 @@ detect_zygisk_backend() {
   echo ""
 }
 
-ZYGISK_BACKEND=$(detect_zygisk_backend)
+# The Zygisk and keybox look-up (further down: a few processes per keybox certificate, and a look at every module) is
+# only made for the modes that report or apply its result. The Apps tab list, the app restart, the camera scan and the
+# two installers never read it, and the WebUI runs some of them often: they now start without it.
+case "$1" in
+  --list-apps|--restart-apps|--scan-cams|--install-addon|--self-update) NEED_STATE=0 ;;
+  *) NEED_STATE=1 ;;
+esac
+ZYGISK_BACKEND=""
+[ "$NEED_STATE" = 1 ] && ZYGISK_BACKEND=$(detect_zygisk_backend)
 
 # Phones that need ro.product.manufacturer left as the phone maker set it. A vendor part there reads the
 # prop and breaks on another value: the camera service of a Meizu 20 aborts, so the phone's own camera
@@ -648,6 +672,7 @@ ks_display_name() {
 }
 
 scan_ks_dirs() {
+  [ "$NEED_STATE" = 1 ] || return 0   # not needed by this mode (see NEED_STATE at the top)
   seen_ids=""
   for base in /data/adb/modules /data/adb/modules_update; do
     [ -d "$base" ] || continue
@@ -795,7 +820,10 @@ EOF
   esac
 }
 
+# The look-up is only made for the modes that use it (NEED_STATE at the top): scan_ks_dirs returns at once otherwise.
+# This call stays a line of its own: tests cut the helpers above it out of this file by it.
 scan_ks_dirs
+if [ "$NEED_STATE" = 1 ]; then
 
 # The highest-priority enabled module is authoritative: only its keyboxes may be
 # applied. Keyboxes of any other enabled module are parsed for conflict reporting
@@ -865,6 +893,7 @@ if [ -n "$MFR" ]; then
   esac
 fi
 [ -n "$ATTEST_MFR" ] || ATTEST_MFR="$MFR"
+fi   # NEED_STATE
 
 detect_apps() {
   PKGS=$(pm list packages 2>/dev/null | sed 's/^package://')
