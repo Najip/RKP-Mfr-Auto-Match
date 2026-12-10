@@ -1249,7 +1249,7 @@
   var installedApps = [];
   var appsLoaded = false;
   // App names (labels) from the manager's WebUI bridge (ksu.getPackagesInfo), when it has one; otherwise only package names.
-  var appLabels = {}, labelsLoaded = false;
+  var appLabels = {};
   // App icons from the manager (ksu://icon/<package>). A letter stands in until one loads, and for good when the manager
   // has no icon support (after three misses and no hit).
   var iconStat = { ok: 0, bad: 0, failed: {} };
@@ -1958,6 +1958,27 @@
     return cmd + "else sh " + run + "fi";
   }
 
+  // Several short commands in ONE root shell, each answered as ksuExec answers ({errno, stdout, stderr}; stderr is
+  // left empty). Every ksu.exec starts its own root shell, which is most of what a short read costs, so the reads made
+  // when the page opens go together (init). A part that came back without its markers is null: run it on its own.
+  function ksuBatch(cmds) {
+    var script = cmds.map(function (c, i) {
+      return "printf '\\n@@RKP:" + i + "@@\\n'; { " + c + "\n} 2>/dev/null; printf '\\n@@RKP-RC:%s@@\\n' \"$?\"";
+    }).join("\n");
+    return ksuExec(script).then(function (r) {
+      // the manager trims the last newline of the output: put it back, or the last part is never matched
+      var text = "\n" + String(r.stdout || "").replace(/\r/g, "") + "\n";
+      var re = /\n@@RKP:(\d+)@@\n([\s\S]*?)\n@@RKP-RC:(\d+)@@\n/g, m;
+      var out = cmds.map(function () { return null; });
+      while ((m = re.exec(text))) out[+m[1]] = { errno: +m[3], stdout: m[2], stderr: "" };
+      return out;
+    });
+  }
+  // what a loader reads: the part of the start-up batch when it has one, else its own command as before
+  function answer(pre, cmd) {
+    return pre ? pre.then(function (r) { return r || ksuExec(cmd); }) : ksuExec(cmd);
+  }
+
   function ksuExec(cmd) {
     return new Promise(function (resolve) {
       if (typeof window.ksu === "undefined" || typeof window.ksu.exec !== "function") {
@@ -2419,8 +2440,9 @@
     applyI18n();
     if (appsLoaded) renderWhitelist();
   }
-  function loadListMode() {
-    return ksuExec('head -n 1 "' + MODE_PATH + '" 2>/dev/null').then(function (res) {
+  function listModeCmd() { return 'head -n 1 "' + MODE_PATH + '" 2>/dev/null'; }
+  function loadListMode(pre) {
+    return answer(pre, listModeCmd()).then(function (res) {
       listMode = String(res.stdout || "").trim() === "white" ? "white" : "black";
       renderAppsMode();
     });
@@ -2603,7 +2625,17 @@
     container.innerHTML = html;
   }
 
+  // One write at a time, and the newest list always last: on a manager that runs commands side by side, two quick
+  // switches could otherwise finish in the other order and leave the older list in the file. A switch made while a
+  // write runs is saved right after it, with the list as it is then.
+  var wlSaving = null, wlAgain = false;
   function saveExcludeList() {
+    if (wlSaving) { wlAgain = true; return wlSaving; }
+    var done = function () { wlSaving = null; if (wlAgain) { wlAgain = false; return saveExcludeList(); } };
+    wlSaving = writeExcludeList().then(done, done);   // also after an error, or later switches would never be saved
+    return wlSaving;
+  }
+  function writeExcludeList() {
     var custom = installedApps
       .filter(function (a) { return a.excluded; })
       .map(function (a) { return a.pkg; })
@@ -2777,8 +2809,9 @@
     document.getElementById("updCheckBtn").disabled = updBusy;
     renderPrompts();
   }
-  function loadInstalledVersion() {
-    return ksuExec('sed -n "s/^version=//p;s/^versionCode=/code=/p" /data/adb/modules/rkp_mfr_auto/module.prop').then(function (res) {
+  var VERSION_CMD = 'sed -n "s/^version=//p;s/^versionCode=/code=/p" /data/adb/modules/rkp_mfr_auto/module.prop';
+  function loadInstalledVersion(pre) {
+    return answer(pre, VERSION_CMD).then(function (res) {
       var out = String(res.stdout || "").replace(/\r/g, "").split("\n");
       for (var i = 0; i < out.length; i++) {
         if (out[i].indexOf("code=") === 0) updInstalled.code = parseInt(out[i].slice(5), 10) || 0;
@@ -3841,11 +3874,13 @@
   // StrongBox attestation. The Home card stays until "I understand." is ticked and Dismiss is pressed (remembered in a
   // file); the Settings card is always shown.
   var SB_ACK_FILE = "/data/adb/rkp_mfr_auto.strongbox_ack";
-  function loadStrongbox() {
-    var cmd = 'sb=0; case "$(pm has-feature android.hardware.strongbox_keystore 2>/dev/null || cmd package has-feature android.hardware.strongbox_keystore 2>/dev/null)" in *true*) sb=1;; esac; ' +
+  function strongboxCmd() {
+    return 'sb=0; case "$(pm has-feature android.hardware.strongbox_keystore 2>/dev/null || cmd package has-feature android.hardware.strongbox_keystore 2>/dev/null)" in *true*) sb=1;; esac; ' +
       '[ "$sb" = 0 ] && ls /vendor/etc/permissions /system/etc/permissions /odm/etc/permissions 2>/dev/null | grep -qi strongbox && sb=1; ' +
       'ack=0; [ -f "' + SB_ACK_FILE + '" ] && ack=1; echo "SB=$sb ACK=$ack"';
-    return ksuExec(cmd).then(function (res) {
+  }
+  function loadStrongbox(pre) {
+    return answer(pre, strongboxCmd()).then(function (res) {
       var has = /SB=1/.test(res.stdout), acked = /ACK=1/.test(res.stdout);
       document.getElementById("sbSettings").style.display = has ? "block" : "none";
       document.getElementById("sbHome").style.display = has && !acked ? "block" : "none";
@@ -3865,8 +3900,9 @@
   // One time after the update that made Blacklist the default: the installer switched a whitelist user over and left
   // this file (it holds how many apps the old whitelist had). Shown on Home until "Got it".
   var MODE_NOTICE_FILE = "/data/adb/rkp_mfr_auto.mode_notice";
-  function loadModeNotice() {
-    return ksuExec('cat "' + MODE_NOTICE_FILE + '" 2>/dev/null').then(function (res) {
+  function modeNoticeCmd() { return 'cat "' + MODE_NOTICE_FILE + '" 2>/dev/null'; }
+  function loadModeNotice(pre) {
+    return answer(pre, modeNoticeCmd()).then(function (res) {
       var raw = String(res.stdout || "").trim();
       var on = res.errno === 0 && raw !== "";
       document.getElementById("modeNotice").style.display = on ? "flex" : "none";
@@ -3903,7 +3939,10 @@
 
     perfMark("WebUI script started", now());
     var statusP = timed("status (post-fs-data.sh --status)", loadStatus());
-    Promise.all([statusP, timed("StrongBox check", loadStrongbox()), timed("app list mode", loadListMode()), timed("mode notice", loadModeNotice()), timed("installed version", loadInstalledVersion())])
+    // the four short reads in one root shell instead of four
+    var early = ksuBatch([strongboxCmd(), listModeCmd(), modeNoticeCmd(), VERSION_CMD]);
+    var part = function (i) { return early.then(function (o) { return o[i]; }); };
+    Promise.all([statusP, timed("StrongBox check", loadStrongbox(part(0))), timed("app list mode", loadListMode(part(1))), timed("mode notice", loadModeNotice(part(2))), timed("installed version", loadInstalledVersion(part(3)))])
       .then(function () {
         perfMark("everything loaded", now());
         // after the page is up: the update check (only when switched on) and the addon's update prompt
