@@ -18,5 +18,10 @@ rm -f /data/adb/rkp_mfr_auto.conf \
       /data/adb/rkp_mfr_auto.log
 rm -f /data/adb/rkp_mfr_auto.seen.*
 rm -rf /data/adb/rkp_mfr_auto_export /data/adb/rkp_mfr_auto_backup
-rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update.progress
+rm -f /data/adb/rkp_mfr_auto.update.note /data/adb/rkp_mfr_auto.update.progress /data/adb/rkp_mfr_auto.update.progress.rc
+# what the WebUI keeps: the update check switch, its last answer and the updates put off, the StrongBox notice, the
+# companion WebUI probe, and a downloaded update zip that was never installed
+rm -f /data/adb/rkp_mfr_auto.update_autocheck /data/adb/rkp_mfr_auto.update_cache.json /data/adb/rkp_mfr_auto.update_later \
+      /data/adb/rkp_mfr_auto.strongbox_ack /data/adb/rkp_mfr_auto.cross /data/adb/rkp_mfr_auto.cross.tmp \
+      /data/local/tmp/rkp_mfr_auto_update.zip /data/local/tmp/rkp_mfr_auto_update.zip.part
 exit 0
