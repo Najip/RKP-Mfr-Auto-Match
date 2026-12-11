@@ -43,9 +43,25 @@ write_boot_val() {
 }
 
 detect_zygisk_backend() {
+  # 0. Built-in KazeZygisk in KazeSU (subcommand is kazezygisk, not zygisk)
+  KSUD_BIN=""
+  [ -x /data/adb/ksud ] && KSUD_BIN=/data/adb/ksud
+  [ -z "$KSUD_BIN" ] && [ -x /data/adb/ksu/bin/ksud ] && KSUD_BIN=/data/adb/ksu/bin/ksud
+  if [ -n "$KSUD_BIN" ]; then
+    zs=$("$KSUD_BIN" kazezygisk status 2>/dev/null)
+    if printf '%s\n' "$zs" | grep -qiE '"(enabled|fully_active|zygote_injected|operational)"[[:space:]]*:[[:space:]]*true'; then
+      echo "KazeZygisk (built-in)"
+      return
+    fi
+  fi
+  if [ -d /data/adb/ksu/kazezygisk ] && { pidof kazezygiskd64 >/dev/null 2>&1 || pidof kazezygiskd32 >/dev/null 2>&1; }; then
+    echo "KazeZygisk (built-in)"
+    return
+  fi
+
   # 1. Built-in NyaZygisk in SukiSU Nova (suppresses external providers in memory when enabled)
-  if [ -x /data/adb/ksud ] && [ ! -f /data/adb/ksu/zygisk.json ] && [ ! -f /data/adb/ksu/bin/folkzygisk ]; then
-    zs=$(/data/adb/ksud zygisk status 2>/dev/null)
+  if [ -n "$KSUD_BIN" ] && [ ! -f /data/adb/ksu/zygisk.json ] && [ ! -f /data/adb/ksu/bin/folkzygisk ]; then
+    zs=$("$KSUD_BIN" zygisk status 2>/dev/null)
     if printf '%s\n' "$zs" | grep -qiE '"(enabled|fully_active|zygote_injected)"[[:space:]]*:[[:space:]]*true|^[[:space:]]*(enabled|active)[[:space:]]*:[[:space:]]*(true|yes|on|1)\b'; then
       echo "NyaZygisk (built-in)"
       return
@@ -138,7 +154,7 @@ detect_zygisk_backend() {
   done
 
   # 7. Runtime daemon fallback (Zygisk providers running outside /data/adb/modules)
-  for proc in zygiskd zygiskd64 zygiskd32 zn-daemon folkzygisk nyazygiskd yukizygiskd; do
+  for proc in zygiskd zygiskd64 zygiskd32 zn-daemon folkzygisk nyazygiskd yukizygiskd kazezygiskd64 kazezygiskd32 kazezygisk-ptrace64; do
     if pidof "$proc" >/dev/null 2>&1; then
       echo "Zygisk (active)"
       return
@@ -1240,6 +1256,8 @@ if [ "$1" = "--issue-info" ]; then
       ROOT_STR="FinaSU${KV:+ ($KV)}"
     elif [ -d /data/adb/ksu/yukizygisk ]; then
       ROOT_STR="YukiSU${KV:+ ($KV)}"
+    elif [ -d /data/adb/ksu/kazezygisk ] || /data/adb/ksud kazezygisk status >/dev/null 2>&1; then
+      ROOT_STR="KazeSU${KV:+ ($KV)}"
     elif /data/adb/ksud zygisk status >/dev/null 2>&1; then
       ROOT_STR="SukiSU${KV:+ ($KV)}"
     elif [ -d /data/data/org.bakasu.bakasu ] || [ -d /data/user/0/org.bakasu.bakasu ] || \
