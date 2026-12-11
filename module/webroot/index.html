@@ -958,6 +958,12 @@
     <section id="tab-apps" class="tab-panel">
       <div class="card">
         <div class="card-title" id="appsTitle" data-i18n="apps.cardTitle.black">App Blacklist (Kept Spoofed)</div>
+        <div id="appsWarn" class="sb-card" style="display:none;" role="alert">
+          <div class="sb-title" data-i18n="apps.warn.title">Changing these settings can break apps</div>
+          <div class="sb-body" data-i18n="apps.warn.body">Turning an app on or off, or switching between Blacklist and Whitelist, re-routes attestation and restarts the keystore path for the apps you change. Some apps — banking and wallet apps, Google Messages RCS, and attestation checkers like Key Attestation — can stop working or sign you out until you reopen or reinstall them. Change as few apps as you need, and if one breaks afterwards, see the Troubleshooting guide (reinstalling the app usually fixes it).</div>
+          <label class="sb-ack"><input type="checkbox" id="appsWarnAck" /><span data-i18n="sb.ack">I understand.</span></label>
+          <button type="button" class="btn-chip danger sb-dismiss" id="appsWarnDismiss" disabled data-i18n="sb.dismiss">Dismiss</button>
+        </div>
         <div class="theme-grid" id="modeGrid" role="group" aria-label="App list mode" style="margin-top:0;">
           <button type="button" class="theme-opt active" data-mode-choice="black"><span data-i18n="apps.mode.black">Blacklist</span></button>
           <button type="button" class="theme-opt" data-mode-choice="white"><span data-i18n="apps.mode.white">Whitelist</span></button>
@@ -1281,6 +1287,8 @@
       "apps.cardTitle.black": "App Blacklist (Kept Spoofed)",
       "apps.desc.black": "Turn on an app to keep it spoofed; every other app gets its real manufacturer. Apps you turned on stay in the list even after you uninstall them, and apply again when you reinstall them. Changes apply on next app restart (no reboot required).",
       "apps.restartHint.black": "Change a blacklist toggle to enable.",
+      "apps.warn.title": "Changing these settings can break apps",
+      "apps.warn.body": "Turning an app on or off, or switching between Blacklist and Whitelist, re-routes attestation and restarts the keystore path for the apps you change. Some apps — banking and wallet apps, Google Messages RCS, and attestation checkers like Key Attestation — can stop working or sign you out until you reopen or reinstall them. Change as few apps as you need, and if one breaks afterwards, see the Troubleshooting guide (reinstalling the app usually fixes it).",
       "apps.count.black": "{n} installed ({e} blacklisted)",
       "toast.modeWhite": "Whitelist mode. Apps pick it up when they next start. No reboot required.",
       "toast.modeBlack": "Blacklist mode. Apps pick it up when they next start. No reboot required.",
@@ -1463,6 +1471,7 @@
       "apps.couldNotList": "Could not list installed apps.",
       "apps.noMatch": "No matching installed apps.",
       "apps.noDetectors": "No known detector apps found.",
+      "apps.detectorLocked": "Always spoofed — a built-in detector, handled in both modes and can't be turned off.",
       "apps.pixelCam": "Pixel Camera detected, fix applied",
       "apps.pixelCamWherePixel": "Google Pixel",
       "apps.pixelCamWhereRom": "Pixel based ROM",
@@ -1586,6 +1595,8 @@
       "apps.cardTitle.black": "应用黑名单（保持伪装）",
       "apps.desc.black": "开启某个应用即可让它保持伪装；其他所有应用都会得到真实厂商。已开启的应用即使被卸载也会保留在列表中，重新安装后再次生效。更改在应用下次启动时生效（无需重启）。",
       "apps.restartHint.black": "修改黑名单开关后即可点击。",
+      "apps.warn.title": "更改这些设置可能导致应用出错",
+      "apps.warn.body": "开启或关闭某个应用，或在黑名单与白名单之间切换，都会为你改动的应用重新路由认证并重启 keystore 流程。部分应用——银行和钱包应用、Google 信息的 RCS，以及 Key Attestation 等认证检查器——可能会停止工作或让你退出登录，直到你重新打开或重新安装它们。请尽量少改动应用；若某个应用随后出错，请参阅疑难解答指南（通常重新安装该应用即可修复）。",
       "apps.count.black": "已安装 {n} 个（黑名单 {e} 个）",
       "toast.modeWhite": "白名单模式。应用下次启动时生效，无需重启设备。",
       "toast.modeBlack": "黑名单模式。应用下次启动时生效，无需重启设备。",
@@ -1768,6 +1779,7 @@
       "apps.couldNotList": "无法列出已安装的应用。",
       "apps.noMatch": "没有匹配的已安装应用。",
       "apps.noDetectors": "未发现已知的检测器应用。",
+      "apps.detectorLocked": "始终伪装 —— 内置检测器，两种模式下都会处理，且无法关闭。",
       "apps.pixelCam": "检测到 Pixel 相机，已应用修复",
       "apps.pixelCamWherePixel": "Google Pixel",
       "apps.pixelCamWhereRom": "基于 Pixel 的 ROM",
@@ -2100,9 +2112,13 @@
     if (detectedApps.length > 0) {
       html += '<div class="app-list">';
       detectedApps.forEach(function (a) {
+        // Hardcoded detectors are always spoofed by the companion, in both blacklist and whitelist mode, whatever the
+        // app list says. So they show here (not in the toggleable app list) as a locked switch: on and greyed out, with
+        // a Detector pill. The switch is disabled, so it is read-only and the app-list change handler never fires.
         html += '<div class="app-item">' + appIconHtml(a.pkg) + '<div class="app-info"><div class="app-name">' + escapeHtml(a.label) +
-          '</div><div class="app-pkg">' + escapeHtml(a.pkg) + '</div></div><span class="pill info">' +
-          escapeHtml(t("common.detector")) + "</span></div>";
+          '</div><div class="app-pkg">' + escapeHtml(a.pkg) + '</div><div style="margin-top:4px;"><span class="pill info">' +
+          escapeHtml(t("common.detector")) + '</span></div></div>' +
+          '<label class="switch" title="' + escapeHtml(t("apps.detectorLocked")) + '"><input type="checkbox" checked disabled aria-disabled="true" /><span class="slider"></span></label></div>';
       });
       html += "</div>";
     }
@@ -3873,6 +3889,27 @@
     });
   })();
 
+  // App-list changes (toggling an app, or switching Blacklist/Whitelist) re-route attestation and can disrupt the
+  // keystore for banking, RCS and attestation-checker apps. The Apps tab shows a red warning until "I understand."
+  // is ticked and Dismiss is pressed; the choice is remembered in a file so it stays dismissed (issue #25 context).
+  var APPLIST_WARN_FILE = "/data/adb/rkp_mfr_auto.applist_warn_ack";
+  function loadAppsWarn() {
+    return ksuExec('ack=0; [ -f "' + APPLIST_WARN_FILE + '" ] && ack=1; echo "ACK=$ack"').then(function (res) {
+      var acked = /ACK=1/.test(res.stdout);
+      document.getElementById("appsWarn").style.display = acked ? "none" : "block";
+    });
+  }
+  (function () {
+    var box = document.getElementById("appsWarnAck"), btn = document.getElementById("appsWarnDismiss");
+    box.addEventListener("change", function () { btn.disabled = !box.checked; });
+    btn.addEventListener("click", function () {
+      if (!box.checked) return;
+      ksuExec('touch "' + APPLIST_WARN_FILE + '"').then(function () {
+        document.getElementById("appsWarn").style.display = "none";
+      });
+    });
+  })();
+
   // One time after the update that made Blacklist the default: the installer switched a whitelist user over and left
   // this file (it holds how many apps the old whitelist had). Shown on Home until "Got it".
   var MODE_NOTICE_FILE = "/data/adb/rkp_mfr_auto.mode_notice";
@@ -3914,7 +3951,7 @@
 
     perfMark("WebUI script started", now());
     var statusP = timed("status (post-fs-data.sh --status)", loadStatus());
-    Promise.all([statusP, timed("StrongBox check", loadStrongbox()), timed("app list mode", loadListMode()), timed("mode notice", loadModeNotice()), timed("installed version", loadInstalledVersion())])
+    Promise.all([statusP, timed("StrongBox check", loadStrongbox()), timed("app list mode", loadListMode()), timed("mode notice", loadModeNotice()), timed("apps warning", loadAppsWarn()), timed("installed version", loadInstalledVersion())])
       .then(function () {
         perfMark("everything loaded", now());
         // after the page is up: the update check (only when switched on) and the addon's update prompt
