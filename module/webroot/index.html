@@ -2517,6 +2517,9 @@
   function sortAppItems(list) {
     var dir = appSortAsc ? 1 : -1;
     return list.slice().sort(function (a, b) {
+      // hardcoded detectors (locked, greyed) are pinned to the top of the list, whatever the sort key or direction
+      var ad = isDetector(a.pkg), bd = isDetector(b.pkg);
+      if (ad !== bd) return ad ? -1 : 1;
       if (appSortKey === "whitelisted") {
         if (a.excluded !== b.excluded) return (a.excluded ? -1 : 1) * dir;
         return byTitle(a, b);
