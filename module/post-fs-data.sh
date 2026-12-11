@@ -931,15 +931,17 @@ detect_apps() {
   PKGS_CACHE="$PKGS"
 
   FOUND=""
+  # Only Duck Detector is hardcoded for now. To re-add a detector to the WebUI's detected-apps list, put its
+  # "pkg|Label" back in the for-list below (and uncomment the matching line in zygisk kDetectorPackages):
+  #   "io.github.vvb2060.keyattestation|Key Attestation"
+  #   "icu.nullptr.nativetest|Native Detector"
+  #   "com.reveny.nativecheck|Native Detector (Reveny)"
+  #   "io.github.vvb2060.mahoshojo|Momo"
+  #   "com.byxiaorun.detector|Ruru"
+  #   "io.github.huskydg.memorydetector|Memory Detector"
+  #   "com.zhenxi.hunter|Hunter"
   for entry in \
-    "com.eltavine.duckdetector|Duck Detector" \
-    "io.github.vvb2060.keyattestation|Key Attestation" \
-    "icu.nullptr.nativetest|Native Detector" \
-    "com.reveny.nativecheck|Native Detector (Reveny)" \
-    "io.github.vvb2060.mahoshojo|Momo" \
-    "com.byxiaorun.detector|Ruru" \
-    "io.github.huskydg.memorydetector|Memory Detector" \
-    "com.zhenxi.hunter|Hunter"
+    "com.eltavine.duckdetector|Duck Detector"
   do
     pkg="${entry%%\|*}"
     label="${entry#*\|}"

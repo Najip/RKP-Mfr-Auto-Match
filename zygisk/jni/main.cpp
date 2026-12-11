@@ -32,13 +32,16 @@ static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
 // value; the global attestation-ID property can then stay aligned with OMK.
 constexpr const char *kDetectorPackages[] = {
     "com.eltavine.duckdetector",
-    "io.github.vvb2060.keyattestation",
-    "icu.nullptr.nativetest",
-    "com.reveny.nativecheck",
-    "io.github.vvb2060.mahoshojo",
-    "com.byxiaorun.detector",
-    "io.github.huskydg.memorydetector",
-    "com.zhenxi.hunter",
+    // Only Duck Detector is hardcoded for now. The rest are kept here, commented out, to re-add easily:
+    // uncomment a line to make that detector auto-spoofed again, and re-add its matching "pkg|Label" to
+    // detect_apps() in post-fs-data.sh so it also shows in the WebUI's detector list.
+    // "io.github.vvb2060.keyattestation",
+    // "icu.nullptr.nativetest",
+    // "com.reveny.nativecheck",
+    // "io.github.vvb2060.mahoshojo",
+    // "com.byxiaorun.detector",
+    // "io.github.huskydg.memorydetector",
+    // "com.zhenxi.hunter",
 };
 
 // Root managers and WebUI hosts always keep the real manufacturer (no toggle): they never need the spoofed value,
