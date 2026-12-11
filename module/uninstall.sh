@@ -16,6 +16,8 @@ rm -f /data/adb/rkp_mfr_auto.conf \
       /data/adb/rkp_mfr_auto.dev \
       /data/adb/rkp_mfr_auto.cross \
       /data/adb/rkp_mfr_auto.strongbox_ack \
+      /data/adb/rkp_mfr_auto.applist_warn_ack \
+      /data/adb/rkp_mfr_auto.protected \
       /data/adb/rkp_mfr_auto.update.log \
       /data/adb/rkp_mfr_auto.update_autocheck \
       /data/adb/rkp_mfr_auto.update_cache.json \

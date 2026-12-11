@@ -1012,6 +1012,18 @@
         <div class="sb-body" data-i18n="sb.body">Your phone supports StrongBox (hardware-backed keystore). RKP Manufacturer Auto-Match only matches the manufacturer props to your keybox; it does not provide or fix StrongBox attestation. Detector apps (like Duck Detector) may still show StrongBox in red: this module is not the cause and cannot fix it, because it serves a different purpose. That part depends on your keystore module and the StrongBox keybox it serves.</div>
       </div>
 
+      <div class="card" id="protectedCard">
+        <div class="card-title" data-i18n="prot.title">Protected system apps</div>
+        <div class="setting-desc" data-i18n="prot.desc">Apps here always get the real manufacturer, so a system app that breaks on the spoofed one keeps working (the camera, for example). They never show in the Apps list, and detectors are never affected — those always stay spoofed. Some system apps are built in; add your own below by package name.</div>
+        <div class="manual-add" style="margin-top:12px;">
+          <input type="text" id="protInput" class="search-input" placeholder="com.example.app" data-i18n-placeholder="prot.placeholder" />
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button type="button" class="btn-chip primary" id="protAddBtn" data-i18n="prot.add">Add</button>
+          </div>
+        </div>
+        <div id="protList" class="app-list" style="margin-top:12px;"></div>
+      </div>
+
       <div class="card">
         <div class="card-title" data-i18n="settings.debugCard">Debug Logging</div>
         <div class="setting-row">
@@ -1241,6 +1253,22 @@
   var CAM_AUTO_PATH = "/data/adb/rkp_mfr_auto.cam_auto";
   var camPkgs = {};
   var MODE_PATH = "/data/adb/rkp_mfr_auto.mode";
+  var PROTECTED_PATH = "/data/adb/rkp_mfr_auto.protected";
+  // Mirror of kProtectedSystemPackages in zygisk/jni/main.cpp. The companion is the source of truth; the WebUI uses
+  // this only to keep those built-in system apps out of the Apps list. Keep it in step if the native list changes.
+  var PROTECTED_HARDCODED = ["com.android.camera", "com.android.camera2", "com.sec.android.app.camera", "com.oneplus.camera", "com.oplus.camera", "com.huawei.camera"];
+  var detectorPkgs = {};    // installed detectors (from DETECTED_APPS): always spoofed by the companion, shown here with a locked toggle
+  var protectedUser = {};   // packages the user added to PROTECTED_PATH
+  // protected apps (hardcoded set + user file): always the real manufacturer, and hidden from the Apps list
+  function isProtected(pkg) {
+    if (!pkg) return false;
+    if (protectedUser[pkg]) return true;
+    for (var _i = 0; _i < PROTECTED_HARDCODED.length; _i++) { if (PROTECTED_HARDCODED[_i] === pkg) return true; }
+    return false;
+  }
+  function isDetector(pkg) { return !!(pkg && detectorPkgs[pkg]); }
+  // never written to the exclude list: the companion decides these itself, whatever a toggle shows
+  function isAlwaysHandled(pkg) { return isProtected(pkg) || isDetector(pkg); }
   // ---- Backups (module/backup.sh): made before each change of the app list, the list mode and the settings file.
   var BACKUP_SH = "/data/adb/modules/rkp_mfr_auto/backup.sh";
   function bkSave(kind) { return 'sh "' + BACKUP_SH + '" save ' + kind + " >/dev/null 2>&1; "; }
@@ -1461,6 +1489,15 @@
       "apps.notInstalled": "Not installed",
       "apps.manual.title": "Add an app that isn't installed yet",
       "apps.manual.desc": "Type its package name. It is switched on in this list right away and takes effect as soon as the app is installed. Installed apps: just use their switch above.",
+      "prot.title": "Protected system apps",
+      "prot.desc": "Apps here always get the real manufacturer, so a system app that breaks on the spoofed one keeps working (the camera, for example). They never show in the Apps list, and detectors are never affected — those always stay spoofed. Some system apps are built in; add your own below by package name.",
+      "prot.placeholder": "com.example.app",
+      "prot.add": "Add",
+      "prot.remove": "Remove",
+      "prot.none": "No apps added yet. Built-in protected apps (like the system camera) are handled automatically and aren't listed here.",
+      "prot.saved": "Protected list saved. Apps use it from their next start.",
+      "prot.failed": "Could not save the protected list.",
+      "prot.invalid": "Enter a valid package name, e.g. com.example.app.",
       "apps.manual.invalid": "That is not a valid package name (for example com.example.app).",
       "apps.manual.already": "Already in the list and switched on.",
       "apps.manual.camera": "This is the Pixel Camera found on this phone: the module handles it by itself, so it is not in the list.",
@@ -1769,6 +1806,15 @@
       "apps.notInstalled": "未安装",
       "apps.manual.title": "添加尚未安装的应用",
       "apps.manual.desc": "输入其包名。它会立即在此列表中开启，并在应用安装后立即生效。已安装的应用：直接使用上方列表中的开关即可。",
+      "prot.title": "受保护的系统应用",
+      "prot.desc": "此处的应用始终获得真实厂商，因此会因伪装厂商而出错的系统应用（例如相机）可以正常工作。它们不会出现在应用列表中，也不会影响检测器——检测器始终保持伪装。部分系统应用已内置；在下方按包名添加你自己的应用。",
+      "prot.placeholder": "com.example.app",
+      "prot.add": "添加",
+      "prot.remove": "移除",
+      "prot.none": "尚未添加应用。内置的受保护应用（如系统相机）会自动处理，不在此列出。",
+      "prot.saved": "受保护列表已保存。应用下次启动时生效。",
+      "prot.failed": "无法保存受保护列表。",
+      "prot.invalid": "请输入有效的包名，例如 com.example.app。",
       "apps.manual.invalid": "这不是有效的包名（例如 com.example.app）。",
       "apps.manual.already": "已在列表中并已开启。",
       "apps.manual.camera": "这是本机检测到的 Pixel 相机：模块会自动处理它，因此不在列表中。",
@@ -2357,6 +2403,9 @@
       var zygiskBackend = data.ZYGISK_BACKEND || "";
       installerPendingReboot = data.PENDING_REBOOT === "1";
       var detectedApps = parseAppList(data.DETECTED_APPS || "");
+      detectorPkgs = {};
+      detectedApps.forEach(function (da) { if (da.pkg) detectorPkgs[da.pkg] = true; });
+      if (appsLoaded) renderWhitelist();   // a detector learned after the list was drawn: lock its toggle now
       var pixelCam = data.PIXEL_CAM === "1";
       var pixelCamReason = data.PIXEL_CAM_REASON || "";
       var ksModule = data.KEYSTORE_MODULE || "";
@@ -2541,7 +2590,7 @@
     var listP = ksuExec(runScriptCmd(showSys ? "--list-apps all" : "--list-apps"));
     // the list file, then the Pixel Camera packages the module found (rkp_mfr_auto.cam_auto: only on a real Pixel or a
     // Pixel based ROM, checked at boot). --list-apps leaves those out, and so must the "not installed" entries below.
-    var fileP = ksuExec('cat "' + EXCLUDE_PATH + '" 2>/dev/null; echo "@@CAM"; cat "' + CAM_AUTO_PATH + '" 2>/dev/null');
+    var fileP = ksuExec('cat "' + EXCLUDE_PATH + '" 2>/dev/null; echo "@@CAM"; cat "' + CAM_AUTO_PATH + '" 2>/dev/null; echo "@@PROT"; cat "' + PROTECTED_PATH + '" 2>/dev/null');
     return Promise.all([listP, fileP]).then(function (rr) {
       var res = rr[0];
       if (res.errno !== 0 && !res.stdout) {
@@ -2564,12 +2613,22 @@
       // as the app is installed. They are shown with "Not installed" so they can be switched off.
       var seen = {};
       installedApps.forEach(function (a) { seen[a.pkg] = true; });
-      var fileParts = String(rr[1].stdout || "").split("@@CAM");
+      var secAll = String(rr[1].stdout || "");
+      var secProt = "", secCam = "";
+      var pProt = secAll.indexOf("@@PROT");
+      if (pProt >= 0) { secProt = secAll.slice(pProt + 6); secAll = secAll.slice(0, pProt); }
+      var pCam = secAll.indexOf("@@CAM");
+      if (pCam >= 0) { secCam = secAll.slice(pCam + 5); secAll = secAll.slice(0, pCam); }
       camPkgs = {};
-      String(fileParts[1] || "").split("\n").forEach(function (l) { var c = l.replace(/\r/g, "").trim(); if (c) camPkgs[c] = true; });
-      String(fileParts[0] || "").split("\n").forEach(function (l) {
+      secCam.split("\n").forEach(function (l) { var c = l.replace(/\r/g, "").trim(); if (c) camPkgs[c] = true; });
+      protectedUser = {};
+      secProt.split("\n").forEach(function (l) { var c = l.replace(/\r/g, "").trim(); if (PKG_RE.test(c)) protectedUser[c] = true; });
+      var staleHidden = false;   // a detector / protected app sitting in the exclude list (old build): strip it
+      secAll.split("\n").forEach(function (l) {
         var p = l.replace(/\r/g, "").trim();
-        if (PKG_RE.test(p) && !seen[p] && !camPkgs[p]) { seen[p] = true; installedApps.push({ pkg: p, type: "user", excluded: true, missing: true, installTs: 0, usedTs: 0 }); }
+        if (!PKG_RE.test(p)) return;
+        if (isAlwaysHandled(p)) { staleHidden = true; return; }
+        if (!seen[p] && !camPkgs[p]) { seen[p] = true; installedApps.push({ pkg: p, type: "user", excluded: true, missing: true, installTs: 0, usedTs: 0 }); }
       });
 
       for (var bi = 0; bi < installedApps.length; bi++) {
@@ -2580,6 +2639,12 @@
       }
 
       renderWhitelist();
+      if (staleHidden) {
+        // an old build let a detector / protected app into the exclude list; rewrite it clean (no backup, no toast)
+        var _keep = installedApps.filter(function (a) { return a.excluded && !isAlwaysHandled(a.pkg); })
+          .map(function (a) { return a.pkg; }).filter(function (p) { return PKG_RE.test(p); });
+        ksuExec('printf \'' + (_keep.join("\\n") + (_keep.length ? "\\n" : "")) + '\' > "' + EXCLUDE_PATH + '" && chmod 0644 "' + EXCLUDE_PATH + '" 2>/dev/null');
+      }
       updateRestartAppsBtn();
       // names come after the list is already on screen, then it is drawn once more
       var before = Object.keys(appLabels).length;
@@ -2594,12 +2659,13 @@
     var countEl = dyn(document.getElementById("appCountText"));
     var q = (document.getElementById("appSearch").value || "").trim().toLowerCase();
     var filtered = sortAppItems(installedApps.filter(function (a) {
+      if (isProtected(a.pkg)) return false;   // protected apps are managed in Settings, never shown here
       return !q || a.pkg.toLowerCase().indexOf(q) >= 0 || (appLabels[a.pkg] || "").toLowerCase().indexOf(q) >= 0;
     }));
 
     var excludedCount = 0;
     for (var i = 0; i < installedApps.length; i++) {
-      if (installedApps[i].excluded) excludedCount++;
+      if (installedApps[i].excluded && !isAlwaysHandled(installedApps[i].pkg)) excludedCount++;
     }
     countEl.textContent = t(listMode === "black" ? "apps.count.black" : "apps.count", { n: filtered.filter(function (a) { return !a.missing; }).length, e: excludedCount });
 
@@ -2610,16 +2676,22 @@
 
     var html = "";
     filtered.forEach(function (a) {
+      var det = isDetector(a.pkg);
       var badge = a.missing ? '<span class="pill warn">' + escapeHtml(t("apps.notInstalled")) + "</span>"
+        : det ? '<span class="pill info">' + escapeHtml(t("common.detector")) + "</span>"
         : a.type === "sys" ? '<span class="pill info">' + escapeHtml(t("common.system")) + "</span>" : "";
+      // a detector is always spoofed: its toggle is locked (disabled) and set to the spoofed position for the mode
+      // (on in Blacklist = kept spoofed, off in Whitelist = not kept real), whatever a stale list entry said.
+      var checked = det ? (listMode === "black") : a.excluded;
       var label = appLabels[a.pkg] || "";
       html += '<div class="app-item">' + appIconHtml(a.pkg, a.missing) + '<div class="app-info">' +
         (label && label !== a.pkg
           ? '<div class="app-name">' + escapeHtml(label) + '</div><div class="app-pkg">' + escapeHtml(a.pkg) + "</div>"
           : '<div class="app-pkg" style="color:var(--text);font-size:12px;">' + escapeHtml(a.pkg) + "</div>") +
         (badge ? '<div style="margin-top:4px;">' + badge + "</div>" : "") +
-        '</div><label class="switch"><input type="checkbox" class="wl-toggle" data-pkg="' +
-        escapeHtml(a.pkg) + '"' + (a.excluded ? " checked" : "") + " />" +
+        '</div><label class="switch"' + (det ? ' title="' + escapeHtml(t("apps.detectorLocked")) + '"' : "") +
+        '><input type="checkbox" class="wl-toggle" data-pkg="' + escapeHtml(a.pkg) + '"' +
+        (checked ? " checked" : "") + (det ? " disabled" : "") + " />" +
         '<span class="slider"></span></label></div>';
     });
     container.innerHTML = html;
@@ -2629,7 +2701,7 @@
     var custom = installedApps
       .filter(function (a) { return a.excluded; })
       .map(function (a) { return a.pkg; })
-      .filter(function (p) { return PKG_RE.test(p); });
+      .filter(function (p) { return PKG_RE.test(p) && !isAlwaysHandled(p); });
     var payload = custom.join("\\n") + (custom.length ? "\\n" : "");
     return ksuExec(bkSave("exclude") + 'printf \'' + payload + '\' > "' + EXCLUDE_PATH + '" && chmod 0644 "' + EXCLUDE_PATH + '" 2>/dev/null').then(function (res) {
       if (res.errno === 0) {
@@ -3949,9 +4021,53 @@
     var healthSummaryEl = document.getElementById("healthSummary");
     if (healthSummaryEl) healthSummaryEl.textContent = t("health.checking");
 
+    // ---- Protected system apps (Settings). The companion keeps these on the real manufacturer; here we only manage
+    // the user's additions (PROTECTED_PATH) and, via isProtected, keep them out of the Apps list.
+    function renderProtected() {
+      var box = document.getElementById("protList");
+      if (!box) return;
+      var pkgs = Object.keys(protectedUser).sort();
+      if (!pkgs.length) { box.innerHTML = '<div class="setting-desc">' + escapeHtml(t("prot.none")) + "</div>"; return; }
+      var html = "";
+      pkgs.forEach(function (p) {
+        html += '<div class="app-item">' + appIconHtml(p) + '<div class="app-info"><div class="app-pkg" style="color:var(--text);font-size:12px;">' +
+          escapeHtml(p) + '</div></div><button type="button" class="btn-chip danger prot-del" data-pkg="' + escapeHtml(p) + '" data-i18n="prot.remove">Remove</button></div>';
+      });
+      box.innerHTML = html;
+      applyI18n();
+    }
+    function loadProtected() {
+      return ksuExec('cat "' + PROTECTED_PATH + '" 2>/dev/null').then(function (res) {
+        protectedUser = {};
+        String(res.stdout || "").split("\n").forEach(function (l) { var p = l.replace(/\r/g, "").trim(); if (PKG_RE.test(p)) protectedUser[p] = true; });
+        renderProtected();
+      });
+    }
+    function saveProtected() {
+      var pkgs = Object.keys(protectedUser).filter(function (p) { return PKG_RE.test(p); }).sort();
+      var payload = pkgs.join("\\n") + (pkgs.length ? "\\n" : "");
+      return ksuExec('printf \'' + payload + '\' > "' + PROTECTED_PATH + '" && chmod 0644 "' + PROTECTED_PATH + '" 2>/dev/null').then(function (res) {
+        showToast(res.errno === 0 ? t("prot.saved") : t("prot.failed"));
+        renderProtected();
+        if (appsLoaded) renderWhitelist();   // a newly protected app drops out of the Apps list at once
+      });
+    }
+    document.getElementById("protAddBtn").addEventListener("click", function () {
+      var el = document.getElementById("protInput");
+      var p = (el.value || "").trim();
+      if (!PKG_RE.test(p)) { showToast(t("prot.invalid")); return; }
+      protectedUser[p] = true; el.value = ""; saveProtected();
+    });
+    document.getElementById("protList").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".prot-del") : null;
+      if (!b) return;
+      var p = b.getAttribute("data-pkg");
+      if (p) { delete protectedUser[p]; saveProtected(); }
+    });
+
     perfMark("WebUI script started", now());
     var statusP = timed("status (post-fs-data.sh --status)", loadStatus());
-    Promise.all([statusP, timed("StrongBox check", loadStrongbox()), timed("app list mode", loadListMode()), timed("mode notice", loadModeNotice()), timed("apps warning", loadAppsWarn()), timed("installed version", loadInstalledVersion())])
+    Promise.all([statusP, timed("StrongBox check", loadStrongbox()), timed("app list mode", loadListMode()), timed("mode notice", loadModeNotice()), timed("apps warning", loadAppsWarn()), timed("protected apps", loadProtected()), timed("installed version", loadInstalledVersion())])
       .then(function () {
         perfMark("everything loaded", now());
         // after the page is up: the update check (only when switched on) and the addon's update prompt

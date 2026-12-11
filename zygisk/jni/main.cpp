@@ -21,6 +21,7 @@ constexpr const char *kRealMfrPath = "/data/adb/rkp_mfr_auto.real_mfr";
 constexpr const char *kConfPath = "/data/adb/rkp_mfr_auto.conf";
 constexpr const char *kExcludePath = "/data/adb/rkp_mfr_auto.exclude";
 constexpr const char *kModePath = "/data/adb/rkp_mfr_auto.mode";
+constexpr const char *kProtectedPath = "/data/adb/rkp_mfr_auto.protected";
 constexpr const char *kCamAutoPath = "/data/adb/rkp_mfr_auto.cam_auto";
 constexpr const char *kHotAppliedPath = "/data/adb/rkp_mfr_auto.hot_applied";
 constexpr const char *kDebugLogPath = "/data/adb/rkp_mfr_auto.log";
@@ -71,6 +72,20 @@ constexpr const char *kManagerPackages[] = {
 constexpr const char *kStockIdentityPackages[] = {
     "com.lingqing.trustattestor",       // Trust Attestor
     "io.github.vvb2060.keyattestation", // Key Attestation
+};
+
+// Protected system apps: apps that misbehave on a spoofed manufacturer and are better off on the real one (so the
+// camera keeps running, etc.). They always get the real manufacturer in-process, in both list modes, and the WebUI
+// keeps them out of the Apps list. This is per-app only: a native vendor service (not an app) is the stock-global
+// path, not this. The user can add more packages in kProtectedPath (is_protected_package). Pixel Camera already has
+// its own fixer (is_camera_package), so it is not repeated here.
+constexpr const char *kProtectedSystemPackages[] = {
+    "com.android.camera",         // AOSP / MIUI / HyperOS camera
+    "com.android.camera2",        // AOSP camera2
+    "com.sec.android.app.camera", // Samsung camera
+    "com.oneplus.camera",         // OnePlus camera
+    "com.oplus.camera",           // Oppo / realme / ColorOS camera
+    "com.huawei.camera",          // Huawei / Honor camera
 };
 
 // Action returned by companion:
@@ -253,6 +268,17 @@ static bool is_stock_identity_package(const char *proc_name) {
     return false;
 }
 
+// Protected system apps: the hardcoded kProtectedSystemPackages plus any package the user put in kProtectedPath.
+// These always get the real manufacturer (see the is_wl override), so a system app that breaks on the spoofed value
+// keeps working. Detector apps are never affected by this: is_detector is checked first and still forces the spoof.
+static bool is_protected_package(const char *proc_name) {
+    if (!proc_name || proc_name[0] == '\0') return false;
+    for (const char *pkg : kProtectedSystemPackages) {
+        if (pkg_matches(proc_name, pkg)) return true;
+    }
+    return file_has_package(kProtectedPath, proc_name);
+}
+
 static bool read_single_line(const char *path, char *out, size_t out_sz) {
     FILE *fp = fopen(path, "re");
     if (!fp) return false;
@@ -368,6 +394,12 @@ static void companion_handler(int fd) {
     // attestation verifiers (Key Attestation, Trust Attestor): always the real manufacturer too, in both modes, so
     // the value they read matches what OMK attests. Spoofing them makes their Build-vs-attested check fail (#25).
     if (is_stock_identity_package(proc_name)) is_wl = true;
+    // protected system apps (camera and the like, plus anything in rkp_mfr_auto.protected): always the real
+    // manufacturer so they keep running.
+    if (is_protected_package(proc_name)) is_wl = true;
+    // Detectors always get the spoof, whatever any list, manager, verifier or protected entry says above. This single
+    // guard guarantees "no matter what the user put in any list, Duck is spoofed" and keeps detectors green.
+    if (is_detector) is_wl = false;
 
     if (stock_global) {
         // Stock global mode: ro.product.manufacturer stays stock globally so DenyList/banking
