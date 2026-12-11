@@ -8,11 +8,28 @@ Still stuck? Turn on the debug log (Settings > Debug Logging), reboot, do what w
 
 | Codes | Area |
 | --- | --- |
+| [App stopped working after a change](#app-broke) | A banking app crashes, or RCS stops — a reinstall fixes it |
 | [RKP-01 to RKP-06](#rkp-01) | Status banner on Home |
 | [UPD-01 to UPD-09](#upd-01) | Updating this module (Settings > Updates) |
 | [ADD-01 to ADD-08](#add-01) | Installing the Oh My Keymint WebUI addon (Home > Recommended modules) |
 | [SET-01 to SET-06](#set-01) | Saving settings, the app list, Hot Apply and backups |
 | [LOG-01 to LOG-03](#log-01) | Debug log and Report Issue |
+
+<a id="app-broke"></a>
+## An app stopped working after a change
+
+**A banking or payment app crashes on launch, or Google Messages loses RCS, after you changed your setup** — toggled an app in or out of the keystore scope, restarted KeyMint, switched keybox, or changed the spoofed manufacturer. Clearing the app's data or cache does **not** fix it; only a reinstall does.
+
+**Why it happens.** These apps keep encrypted data — logins, tokens, RCS registration — locked to a hardware-backed key in Android Keystore. When the keystore routing underneath the app changes, the key it first created can no longer unlock that data, so the app crashes or the feature stops.
+
+**Why clearing data doesn't help.** That key lives in Android's keystore, tied to the app's identity, not in the app's own data folder. Wiping the app's data leaves the broken key in place, so the next launch hits the same wall.
+
+**The fix.** Uninstall the app completely, then reinstall it and sign in again. Uninstalling deletes the app's keystore key, so a fresh one is created and the app rebuilds its encrypted data. Google Messages re-registers RCS by itself after you reopen it.
+
+**How to avoid it.** The trigger is *changing* things, not a working setup sitting still. Once a setup passes, leave these apps alone:
+
+- In Oh My Keymint, keep banking, payment and Messages apps out of the **Targets** scope — each toggle there force-stops the app, clears its cache and restarts KeyMint, which is the churn that breaks them.
+- In RKP-Mfr-Auto-Match, don't add these apps to the spoof list, and avoid needless keybox or manufacturer changes.
 
 ## Status banner (RKP)
 
