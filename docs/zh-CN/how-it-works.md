@@ -10,7 +10,8 @@
 - **用户白名单应用**：在 WebUI **应用** 页开启的应用（保存在 `/data/adb/rkp_mfr_auto.exclude`）会通过隐蔽的 Java `Build.MANUFACTURER` 恢复，并立即调用 `DLCLOSE_MODULE_LIBRARY`，因此 `/proc/self/maps` 中不会残留常驻的 PLT hook 或 `.so` 映射。
 - **黑名单模式**（WebUI **应用** 页，默认模式）：应用列表顶部的开关可在黑名单和白名单之间切换。黑名单模式下，除了你开启的应用（仍看到伪装后的厂商）以外，所有应用都会恢复其真实厂商。模式保存在 `/data/adb/rkp_mfr_auto.mode`。部分包是写死的，列表无法改变它们：检测器应用和 Google 核心包（Play 服务、Play 商店、GSF）始终看到伪装值，Pixel 相机仍由其专属修复处理。该模式需要更新后的 Zygisk 库，更新后请重启一次。从默认白名单的旧版本更新时，会一次性切换为黑名单：原来的列表和模式保存在 **设置 > 备份** 中，列表清空（因此你原来加入白名单的应用仍得到真实厂商），首页会说明原因。之后若重新选择白名单，会保持不变。
 - **Root 管理器**：KernelSU、KernelSU Next、SukiSU Ultra、ReSukiSU / BakaSU、APatch、Magisk、Kitsune Mask、MMRL、WebUI X 和 KsuWebUI 始终恢复其真实厂商（隐蔽 Java 恢复后立即卸载），两种列表模式下都是如此，且没有开关，因此管理器自己的设备信息会显示手机的真实厂商。改了包名的分支不在其中：请在 **应用** 页中开启。这属于 Zygisk 库的改动，带来它的更新之后需重启一次。
-- **检测器应用**：Duck Detector、Key Attestation、Momo 等已知检测器会在自身进程内拿到 keybox 厂商（`Build.MANUFACTURER` 和 `Build.MANUFACTURER_FOR_ATTESTATION`），随后立即卸载，因此即使全局认证 ID 属性跟随 OMK，它们的 RKP 厂商检查仍会看到一致的值。
+- **检测器应用**：Duck Detector、Momo 等已知检测器会在自身进程内拿到 keybox 厂商（`Build.MANUFACTURER` 和 `Build.MANUFACTURER_FOR_ATTESTATION`），随后立即卸载，因此即使全局认证 ID 属性跟随 OMK，它们的 RKP 厂商检查仍会看到一致的值。
+- **认证一致性检查器**：Key Attestation 和 Trust Attestor 会把 `Build.MANUFACTURER` 与 keystore 证书里认证的值比较，因此必须看到真实原始厂商，而不是 keybox 厂商。它们会在自身进程内拿到真实厂商（隐蔽 Java 恢复后立即卸载），两种列表模式下都是如此，且没有开关。若改为给它们伪装 keybox 值，会导致其 Build 与认证值的比较失败，因此在此处理，而不是当作检测器应用。
 - 在 KSU / APatch / Magisk 模块页面更新描述，显示检测到的密钥库模块、Zygisk 后端和 RKP 状态。
 
 使用 **Oh My Keymint** 时，认证 ID 属性（`ro.product.manufacturer_for_attestation`）会对齐 OMK `config.toml [device] manufacturer`，而不是 keybox 的 `map[3]`。OMK 会用该文件校验 keystore2 请求的认证 ID；如果发送 keybox 厂商，密钥生成会以 `CANNOT_ATTEST_IDS` 失败，Play Integrity 掉到 BASIC。全局 `ro.product.manufacturer` 仍然跟随 `map[3]`，两者不一致时 WebUI 会同时显示并给出说明。

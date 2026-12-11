@@ -32,10 +32,12 @@ static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
 // value; the global attestation-ID property can then stay aligned with OMK.
 constexpr const char *kDetectorPackages[] = {
     "com.eltavine.duckdetector",
-    // Only Duck Detector is hardcoded for now. The rest are kept here, commented out, to re-add easily:
-    // uncomment a line to make that detector auto-spoofed again, and re-add its matching "pkg|Label" to
-    // detect_apps() in post-fs-data.sh so it also shows in the WebUI's detector list.
-    // "io.github.vvb2060.keyattestation",
+    // Only Duck Detector is hardcoded as a spoof detector for now. The rest are kept here, commented out, to
+    // re-add easily: uncomment a line to make that detector auto-spoofed again, and re-add its matching
+    // "pkg|Label" to detect_apps() in post-fs-data.sh so it also shows in the WebUI's detector list.
+    // Key Attestation is deliberately NOT here: it compares Build.MANUFACTURER with the keystore-attested value,
+    // so spoofing the keybox manufacturer breaks it. It is kept on the real manufacturer in kStockIdentityPackages
+    // below, together with Trust Attestor (see issue #25).
     // "icu.nullptr.nativetest",
     // "com.reveny.nativecheck",
     // "io.github.vvb2060.mahoshojo",
@@ -60,6 +62,15 @@ constexpr const char *kManagerPackages[] = {
     "com.dergoogler.mmrl",          // MMRL
     "com.dergoogler.mmrl.wx",       // WebUI X
     "io.github.a13e300.ksuwebui",   // KsuWebUI
+};
+
+// Attestation consistency verifiers compare Build.MANUFACTURER with the value attested by the keystore. The global
+// manufacturer prop follows the keybox, but OMK attests its own configured stock identity, so these apps must see
+// the real manufacturer in-process (handled like the user whitelist, no WebUI entry, in both list modes). Spoofing
+// the keybox value for them instead makes their Build-vs-attested check fail (issue #25).
+constexpr const char *kStockIdentityPackages[] = {
+    "com.lingqing.trustattestor",       // Trust Attestor
+    "io.github.vvb2060.keyattestation", // Key Attestation
 };
 
 // Action returned by companion:
@@ -234,6 +245,14 @@ static bool is_manager_package(const char *proc_name) {
     return false;
 }
 
+static bool is_stock_identity_package(const char *proc_name) {
+    if (!proc_name || proc_name[0] == '\0') return false;
+    for (const char *pkg : kStockIdentityPackages) {
+        if (pkg_matches(proc_name, pkg)) return true;
+    }
+    return false;
+}
+
 static bool read_single_line(const char *path, char *out, size_t out_sz) {
     FILE *fp = fopen(path, "re");
     if (!fp) return false;
@@ -346,6 +365,9 @@ static void companion_handler(int fd) {
     bool is_wl = is_blacklist_mode() ? (!listed && !is_detector && !is_cam && !is_hardcoded_package(proc_name)) : (listed && !is_detector);
     // root managers: always the real manufacturer, whatever the list or its mode says
     if (is_manager_package(proc_name)) is_wl = true;
+    // attestation verifiers (Key Attestation, Trust Attestor): always the real manufacturer too, in both modes, so
+    // the value they read matches what OMK attests. Spoofing them makes their Build-vs-attested check fail (#25).
+    if (is_stock_identity_package(proc_name)) is_wl = true;
 
     if (stock_global) {
         // Stock global mode: ro.product.manufacturer stays stock globally so DenyList/banking

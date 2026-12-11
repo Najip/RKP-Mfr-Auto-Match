@@ -931,9 +931,10 @@ detect_apps() {
   PKGS_CACHE="$PKGS"
 
   FOUND=""
-  # Only Duck Detector is hardcoded for now. To re-add a detector to the WebUI's detected-apps list, put its
-  # "pkg|Label" back in the for-list below (and uncomment the matching line in zygisk kDetectorPackages):
-  #   "io.github.vvb2060.keyattestation|Key Attestation"
+  # Only Duck Detector is hardcoded as a spoof detector for now. To re-add a detector to the WebUI's detected-apps
+  # list, put its "pkg|Label" back in the for-list below (and uncomment the matching line in zygisk
+  # kDetectorPackages). Key Attestation is NOT a detector: it is an attestation verifier handled in zygisk
+  # kStockIdentityPackages (kept on the real manufacturer, issue #25), so it is not listed here.
   #   "icu.nullptr.nativetest|Native Detector"
   #   "com.reveny.nativecheck|Native Detector (Reveny)"
   #   "io.github.vvb2060.mahoshojo|Momo"
