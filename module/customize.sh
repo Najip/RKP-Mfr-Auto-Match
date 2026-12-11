@@ -117,7 +117,20 @@ fi
 ZYGISK_LIB_SAME="$CAN_HOT_INSTALL"
 [ "$NEED_REBOOT" = "1" ] && CAN_HOT_INSTALL=0
 
-if [ "$CAN_HOT_INSTALL" = "1" ]; then
+HOT_API=0
+if [ "$CAN_HOT_INSTALL" = "1" ] && [ "$KSU_HAS_HOT_INSTALL" = true ] && [ "$MODPATH" != "$LIVE_DIR" ]; then
+  HOT_API=1
+fi
+
+if [ "$HOT_API" = "1" ]; then
+  # Official KernelSU hot install: ksud moves the staged module over the live one
+  # after this script and leaves no pending-update marker, so the manager shows the
+  # close (X) button with no race. Scripts run from the staged dir and go live on the
+  # swap; props are applied now by --hot-apply below, so no run script is needed.
+  ui_print "- Zygisk libraries unchanged; hot-installing (no reboot)..."
+  MODULE_HOT_INSTALL_REQUEST=true
+  TARGET_SCRIPT="$MODPATH/post-fs-data.sh"
+elif [ "$CAN_HOT_INSTALL" = "1" ]; then
   ui_print "- Zygisk libraries unchanged; hot-installing WebUI & scripts..."
   cp -f "$MODPATH/post-fs-data.sh" "$LIVE_DIR/post-fs-data.sh"
   cp -f "$MODPATH/service.sh" "$LIVE_DIR/service.sh"
@@ -210,14 +223,17 @@ if [ "$CAN_HOT_INSTALL" = "1" ]; then
   rm -f "$REBOOT_FLAG"
   # Drop the stale "[Reboot pending]" suffix now that no reboot is needed.
   call_script "$TARGET_SCRIPT" --refresh-desc >/dev/null 2>&1
-  # Clear KernelSU's pending update marker right after ksud finishes installing
-  (
-    sleep 1
-    rm -f "$LIVE_DIR/update"
-    rm -rf "$MODPATH"
-    sleep 1
-    rm -f "$LIVE_DIR/update"
-  ) >/dev/null 2>&1 &
+  if [ "$HOT_API" != "1" ]; then
+    # Older manager without hot-install support: it leaves a pending-update marker and
+    # finishes at the next boot, so clear the marker by hand to keep the close button.
+    (
+      sleep 1
+      rm -f "$LIVE_DIR/update"
+      rm -rf "$MODPATH"
+      sleep 1
+      rm -f "$LIVE_DIR/update"
+    ) >/dev/null 2>&1 &
+  fi
   ui_print "- Hot-install complete (WebUI ready immediately, no reboot required)"
 else
   # --mark-reboot touches the flag and refreshes the module description.
