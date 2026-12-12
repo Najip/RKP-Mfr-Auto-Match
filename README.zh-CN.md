@@ -1,10 +1,27 @@
-# RKP 厂商自动匹配
+<p align="center">
+  <img src="module/webroot/logo.png" width="128" alt="RKP 厂商自动匹配">
+</p>
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+<h1 align="center">RKP 厂商自动匹配</h1>
+
+<p align="center">
+  <a href="https://github.com/Najip/RKP-Mfr-Auto-Match/releases"><img src="https://img.shields.io/github/v/release/Najip/RKP-Mfr-Auto-Match?include_prereleases&label=release" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Najip/RKP-Mfr-Auto-Match" alt="license"></a>
+  <img src="https://img.shields.io/badge/root-KernelSU%20%7C%20APatch%20%7C%20Magisk-3d85f8" alt="root">
+</p>
+
+<p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
 
 用于 KSU / APatch / Magisk 的简单模块：根据当前生效的 RKP 密钥库自动匹配厂商属性。
 
 本模块不再硬编码 `nubia`（或公开 RKP 密钥库所属的其他 OEM），而是在开机时直接从你的密钥库模块**实际使用**的 `keybox.xml` 中读取 `map[3]`，通过 `resetprop` 应用，并由 Zygisk 处理 Pixel 相机和白名单应用的恢复。之后更换其他公开 RKP 密钥库时仍然有效。
+
+<table align="center">
+  <tr>
+    <td><img src="docs/images/home.png" width="280" alt="主页"></td>
+    <td><img src="docs/images/apps.png" width="280" alt="应用页"></td>
+  </tr>
+</table>
 
 ## 快速开始
 

@@ -1,10 +1,27 @@
-# RKP Manufacturer Auto-Match
+<p align="center">
+  <img src="module/webroot/logo.png" width="128" alt="RKP Manufacturer Auto-Match">
+</p>
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+<h1 align="center">RKP Manufacturer Auto-Match</h1>
+
+<p align="center">
+  <a href="https://github.com/Najip/RKP-Mfr-Auto-Match/releases"><img src="https://img.shields.io/github/v/release/Najip/RKP-Mfr-Auto-Match?include_prereleases&label=release" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Najip/RKP-Mfr-Auto-Match" alt="license"></a>
+  <img src="https://img.shields.io/badge/root-KernelSU%20%7C%20APatch%20%7C%20Magisk-3d85f8" alt="root">
+</p>
+
+<p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
 
 Simple KSU / APatch / Magisk module to auto-match manufacturer props with your active RKP keybox.
 
 Instead of hardcoding `nubia` (or whatever OEM the public RKP kb is from), this reads `map[3]` straight from the keybox that your keystore module actually uses at boot, and applies it via `resetprop`, with Zygisk handling Pixel Camera / whitelisted app restore. It keeps working when you switch to a different public RKP keybox later.
+
+<table align="center">
+  <tr>
+    <td><img src="docs/images/home.png" width="280" alt="Home tab"></td>
+    <td><img src="docs/images/apps.png" width="280" alt="Apps tab"></td>
+  </tr>
+</table>
 
 ## Quick start
 
