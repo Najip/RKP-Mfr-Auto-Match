@@ -1007,11 +1007,18 @@ update_module_desc() {
       *) DESC="💤 Standby — Non-RKP keybox, nothing to spoof (${ZYGISK_BACKEND}${OWNER_STR})" ;;
     esac
   else
-    # the camera note only where it applies: a Pixel or Pixel-based ROM with the real Pixel Camera (list not empty)
-    CAM_NOTE=""; [ -s "$CAM_AUTO_FILE" ] && CAM_NOTE=" (Pixel Camera excluded)"
-    # and a word on the phones where ro.product.manufacturer is left stock, so a screenshot of the card tells
-    [ "$STOCK_GLOBAL_MFR" = "1" ] && CAM_NOTE="$CAM_NOTE (system manufacturer stock)"
-    DESC="✅ Active — ${ZYGISK_BACKEND} | RKP: ${MFR}${OWNER_STR}${CAM_NOTE}"
+    # Already matched: the keybox's manufacturer already is the phone's own, so nothing is spoofed. Read the phone's real
+    # manufacturer from the vendor partition (not spoofed), then the saved value, and compare it with the keybox, ignoring case.
+    _realm=$(getprop ro.product.vendor.manufacturer 2>/dev/null); [ -n "$_realm" ] || _realm=$(head -n 1 "$REAL_MFR_FILE" 2>/dev/null | tr -d '\r')
+    if [ -n "$_realm" ] && [ "$(printf '%s' "$_realm" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$MFR" | tr 'A-Z' 'a-z')" ]; then
+      DESC="✅ Already matched — ${ZYGISK_BACKEND} | keybox: ${MFR}, no spoofing needed${OWNER_STR}"
+    else
+      # the camera note only where it applies: a Pixel or Pixel-based ROM with the real Pixel Camera (list not empty)
+      CAM_NOTE=""; [ -s "$CAM_AUTO_FILE" ] && CAM_NOTE=" (Pixel Camera excluded)"
+      # and a word on the phones where ro.product.manufacturer is left stock, so a screenshot of the card tells
+      [ "$STOCK_GLOBAL_MFR" = "1" ] && CAM_NOTE="$CAM_NOTE (system manufacturer stock)"
+      DESC="✅ Active — ${ZYGISK_BACKEND} | RKP: ${MFR}${OWNER_STR}${CAM_NOTE}"
+    fi
   fi
   # A newer release the WebUI found when the user checked (one line, written by the WebUI, removed by every install)
   UPD_NOTE=$(head -n 1 "$UPD_NOTE_FILE" 2>/dev/null | tr -d '\r')

@@ -940,10 +940,10 @@
       </div>
     </section>
 
-    <!-- DIAGNOSTICS TAB: developers only. Its nav button stays hidden until the developer option is unlocked (5 taps
-         on the Home status banner, not saved). The read-only Props Health Check lives here and no longer on Home:
-         for everyone else it was noise when consistent and confusing when it said "mismatch, expected". A real
-         problem (another module changing the props afterwards) is shown on Home under possible conflicts. -->
+    <!-- DIAGNOSTICS TAB: always visible. It holds the read-only Props Health Check; when the keybox does not match this
+         phone's own manufacturer it offers "Find a matching keybox" (opens OhMyKeymint), so the mismatch is actionable
+         rather than just noise. The developer log tools below (devBox) stay hidden until the developer option is
+         unlocked (5 taps on the Home status banner). -->
     <section id="tab-diag" class="tab-panel">
       <div id="devNote" class="setting-desc" style="margin:2px 4px 12px;"></div>
       <div class="card" id="healthCard">
@@ -1192,7 +1192,7 @@
         </svg>
         <span data-i18n="nav.settings">Settings</span>
       </button>
-      <button type="button" class="nav-btn" data-tab="diag" id="navDiag" style="display:none;">
+      <button type="button" class="nav-btn" data-tab="diag" id="navDiag">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 12h4l3-8 4 16 3-8h4" />
         </svg>
@@ -1466,6 +1466,8 @@
       "health.summaryOkBrand": "Checked partition manufacturer props agree with ro.product.manufacturer ({mfr}); fingerprint prefix matches device brand ({brand}). Read-only check; changes nothing.",
       "health.summaryMismatch": "{n} checked prop(s) differ from ro.product.manufacturer ({mfr}). Detectors comparing partitions or the fingerprint can spot this. Read-only check; changes nothing.",
       "health.summaryMismatchRkp": "{n} checked prop(s) differ from ro.product.manufacturer ({mfr}). Expected while global RKP spoofing is active (stock: {real}) — shows what a detector comparing partitions or the fingerprint can see. Read-only; no action needed if detectors pass.",
+      "health.findKeybox": "Find a matching keybox",
+      "health.findKeyboxHint": "Your keybox is {kb}, but this phone is {mfr} — RKP is spoofing to fit. A {mfr} keybox needs no spoofing.",
       "card.log": "Last Boot / Apply Log",
       "kv.keyboxType": "Keybox type",
       "kv.rkpMfr": "RKP map[3]",
@@ -1783,6 +1785,8 @@
       "health.summaryOkBrand": "已检查的各分区厂商属性均与 ro.product.manufacturer（{mfr}）一致；指纹前缀与设备品牌（{brand}）匹配。仅只读检查，不做任何修改。",
       "health.summaryMismatch": "有 {n} 项与 ro.product.manufacturer（{mfr}）不一致。对比分区属性或指纹的检测器可能会发现此差异。仅只读检查，不做任何修改。",
       "health.summaryMismatchRkp": "有 {n} 项与 ro.product.manufacturer（{mfr}）不同。全局 RKP 伪装生效时这是正常现象（原始值：{real}），仅用于展示对比分区或指纹的检测器会看到什么。仅只读检查；检测器正常通过时无需处理。",
+      "health.findKeybox": "寻找匹配的 keybox",
+      "health.findKeyboxHint": "你的 keybox 是 {kb}，但本机是 {mfr} —— RKP 正在伪装以适配。换用 {mfr} 的 keybox 就无需伪装。",
       "card.log": "上次启动 / 应用日志",
       "kv.keyboxType": "密钥库类型",
       "kv.rkpMfr": "RKP map[3]",
@@ -2252,6 +2256,14 @@
     return String(v || "").trim().toLowerCase();
   }
 
+  // Open OhMyKeymint's WebUI (its Keybox tab is where a matching keybox is imported). Falls back to the repo page when the
+  // addon is not installed or cannot be opened from here.
+  function openOmkKeybox() {
+    ksuExec("sh " + CROSS_SH + " open omk_control 'OhMyKeymint'").then(function (res) {
+      if (!/^OPENED/m.test(String(res.stdout || ""))) openExternalUrl(ADDON.repo);
+    });
+  }
+
   function renderPropsHealth(data) {
     var badge = document.getElementById("healthBadge");
     var summary = document.getElementById("healthSummary");
@@ -2365,6 +2377,27 @@
       summary.textContent = isGlobalRkpSpoof
         ? t("health.summaryMismatchRkp", { n: mismatchCount, mfr: curMfr, real: realMfr })
         : t("health.summaryMismatch", { n: mismatchCount, mfr: curMfr });
+    }
+
+    // Keybox-first: if the keybox is for a different manufacturer than this phone, RKP is spoofing to fit — offer a
+    // matching keybox so no spoofing is needed. Compares the keybox manufacturer with the phone's real one.
+    var kbMfr = (data && data.RKP_MFR) ? String(data.RKP_MFR).trim() : "";
+    var realDev = realMfr || ((data && data.CUR_VENDOR_MFR) ? String(data.CUR_VENDOR_MFR).trim() : "");
+    if (data && data.IS_RKP === "1" && kbMfr && realDev && normProp(kbMfr) !== normProp(realDev)) {
+      var findBox = document.createElement("div");
+      findBox.style.marginTop = "12px";
+      var findMsg = document.createElement("div");
+      findMsg.className = "setting-desc";
+      findMsg.style.marginBottom = "8px";
+      findMsg.textContent = t("health.findKeyboxHint", { mfr: realDev, kb: kbMfr });
+      var findBtn = document.createElement("button");
+      findBtn.type = "button";
+      findBtn.className = "btn-chip primary";
+      findBtn.textContent = t("health.findKeybox");
+      findBtn.addEventListener("click", openOmkKeybox);
+      findBox.appendChild(findMsg);
+      findBox.appendChild(findBtn);
+      list.appendChild(findBox);
     }
   }
 
@@ -3231,7 +3264,7 @@
   function syncDevUi() {
     var on = !!document.getElementById("debugLogToggle").checked;
     document.getElementById("devBox").style.display = devUnlocked ? "block" : "none";
-    document.getElementById("navDiag").style.display = devUnlocked ? "" : "none";   // the Diagnostics tab
+    document.getElementById("navDiag").style.display = "";   // the Diagnostics tab is always available; only the dev log tools below are gated
     // how long it stays: said on the tab itself, so nobody is surprised when it is gone
     document.getElementById("devNote").textContent = !devUnlocked ? "" : devUntil === "forever" ? t("dev.note.forever")
       : /^[0-9]+$/.test(String(devUntil)) ? t("dev.note.until", { date: devDay(parseInt(devUntil, 10)) }) : "";
@@ -3246,7 +3279,6 @@
     devUntil = until;
     if (until === "") ksuExec('rm -f "' + DEV_FLAG + '"');
     else ksuExec("echo 'until=" + until + "' > \"" + DEV_FLAG + "\" && chmod 0600 \"" + DEV_FLAG + "\"");
-    if (!devUnlocked && document.getElementById("tab-diag").classList.contains("active")) switchTab("home");
     syncDevUi();
   }
   function devTap(e) {
