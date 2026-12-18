@@ -291,6 +291,14 @@ jobs:
             chmod 755 module/lkm/lkmloader
           fi
           rm -f module/lkm/ko/.gitkeep
+          # Source version of the kernel object. A self-built object (a non-GKI phone's own build, or one made from the
+          # boot image) records the version it was built against; an update that changes the object then differs from it,
+          # which is how the updater and the WebUI know to tell those users to rebuild (see rkpvb_lkm.sh, srcver).
+          if [ -d lkm/kernel ]; then
+            find lkm/kernel -type f \( -name '*.c' -o -name '*.h' -o -name 'Makefile' \) | LC_ALL=C sort \
+              | xargs sha256sum | sha256sum | cut -c1-16 > module/lkm/ko/srcver
+            echo "object source version: $(cat module/lkm/ko/srcver)"
+          fi
           echo "bundled kernel objects:"; ls -la module/lkm/ko/ 2>/dev/null || echo "(none - loader will report no-ko)"
           echo "loader:"; ls -la module/lkm/lkmloader 2>/dev/null || echo "(none - script falls back to insmod)"
 

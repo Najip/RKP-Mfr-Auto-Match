@@ -1108,6 +1108,11 @@
           <span class="kv-key" data-i18n="lkm.reload">Last update</span>
           <span class="kv-val" id="lkmReload">-</span>
         </div>
+        <!-- the user's own installed object is older than this update's object: it must be rebuilt (rkpvb_lkm.sh srcstale / RKPVB_SRC_STALE) -->
+        <div id="lkmStaleNote" class="sb-card" style="display:none;margin-top:8px;" role="alert">
+          <div class="sb-title" data-i18n="lkm.srcStale.title">Kernel object needs rebuilding</div>
+          <div class="sb-body" data-i18n="lkm.srcStale.body">An update changed the kernel object, but you are running your own build. Rebuild it for your kernel and reinstall it below, or the patch keeps using the old object.</div>
+        </div>
         <div class="kv-row">
           <span class="kv-key" data-i18n="lkm.apps">Apps</span>
           <span class="kv-val"><span id="lkmApps">-</span> <button type="button" class="btn-chip" id="lkmPickBtn" style="margin-left:6px;" data-i18n="lkm.pick">Pick apps</button></span>
@@ -1780,6 +1785,9 @@
       "lkm.rl.keptOld": "new one failed, old kept",
       "lkm.rl.failed": "failed, now off",
       "lkm.rl.notLive": "reboot to finish",
+      "lkm.rl.selfBuiltStale": "your own object — rebuild it",
+      "lkm.srcStale.title": "Kernel object needs rebuilding",
+      "lkm.srcStale.body": "An update changed the kernel object, but you are running your own build. Rebuild it for your kernel and reinstall it below (Install file), or the patch keeps using the old object.",
       "lkm.auto": "Load at every boot",
       "lkm.autoDesc": "Turn on after a Hot load works. A boot that dies while loading turns this off, so it cannot bootloop.",
       "lkm.boot": "At last boot",
@@ -2280,6 +2288,9 @@
       "lkm.rl.keptOld": "新的失败，保留旧的",
       "lkm.rl.failed": "失败，已关闭",
       "lkm.rl.notLive": "重启以完成",
+      "lkm.rl.selfBuiltStale": "你自己的对象 — 请重新构建",
+      "lkm.srcStale.title": "内核对象需要重新构建",
+      "lkm.srcStale.body": "更新改变了内核对象，但你运行的是自己构建的版本。请为你的内核重新构建并在下方重新安装（安装文件），否则补丁会继续使用旧对象。",
       "lkm.auto": "每次开机加载",
       "lkm.autoDesc": "热加载成功后再开启。若开机加载时崩溃，会自动关闭此项，不会 bootloop。",
       "lkm.boot": "上次开机",
@@ -4769,9 +4780,11 @@
       syncLkmNeeded();
       renderMode();
       renderLkmToggle();
-      var rl = { same: "lkm.rl.same", reloaded: "lkm.rl.reloaded", "kept-old": "lkm.rl.keptOld", failed: "lkm.rl.failed", "not-live": "lkm.rl.notLive" }[st.RELOAD || ""];
+      var rl = { same: "lkm.rl.same", reloaded: "lkm.rl.reloaded", "kept-old": "lkm.rl.keptOld", failed: "lkm.rl.failed", "not-live": "lkm.rl.notLive", "self-built-stale": "lkm.rl.selfBuiltStale" }[st.RELOAD || ""];
       document.getElementById("lkmReloadRow").style.display = rl ? "" : "none";
       dyn(document.getElementById("lkmReload")).textContent = rl ? t(rl) : "";
+      // your own installed object is older than this update's object: a standing note until you rebuild it
+      document.getElementById("lkmStaleNote").style.display = st.SRC_STALE === "1" ? "" : "none";
       document.getElementById("lkmMfrToggle").checked = st.MFR_OFF !== "1";
       // the keeper follows installs and zygote restarts; a load starts it, an update can leave it stopped
       if (st.STATE === "loaded" && st.KEEP === "stopped") ksuExec("sh " + RKPVB_SH + " keep-start >/dev/null 2>&1");

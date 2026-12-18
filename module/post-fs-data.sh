@@ -1879,6 +1879,14 @@ if [ "$1" = "--self-update" ]; then
           echo "- Done: live now, no reboot needed" >> "$SU_PROG"
           echo "UPD_APPLY=hot"
         fi
+        # If the user runs their own installed kernel object and this update changed the module's object, it cannot
+        # rebuild theirs: tell them to rebuild and reinstall it. The WebUI shows the same from status (RKPVB_SRC_STALE).
+        if [ -f "$MODDIR/rkpvb_lkm.sh" ] && sh "$MODDIR/rkpvb_lkm.sh" srcstale 2>/dev/null | grep -q '^RKPVB_SRC_STALE=1'; then
+          { echo "- Your own kernel object is from an older version of this module."
+            echo "  Rebuild it for your kernel and reinstall it (WebUI > Settings > kernel patch > Install file),"
+            echo "  or the kernel patch keeps using the old object."; } >> "$SU_PROG"
+          echo "UPD_SELFBUILT=rebuild"
+        fi
         echo "UPD_RESULT=ok"
       else echo "! The installer failed (exit code ${SU_EXIT:-?}), see the lines above" >> "$SU_PROG"; echo "UPD_RESULT=failed"; fi
       rm -f "$SU_ZIP"

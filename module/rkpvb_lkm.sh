@@ -135,6 +135,12 @@ MADE_KO="$LKMDIR/made.ko"
 LOADED="$RKP_STATE/vb_lkm_loaded"
 LOADED_KO="$LKMDIR/loaded.ko"
 RELOADSTATE="$RKP_STATE/vb_lkm_reload"
+# The object's source version. CI stamps it next to the built-in objects (srcver). An installed object of your own
+# (custom.ko, built in a fork for a non-GKI kernel) records the version it was built against, so an update that changes
+# the object can tell you to rebuild it - the module cannot rebuild an opaque file for you. (made.ko is remade from the
+# built-in at every load, so it updates on its own and needs none of this.)
+SRCVER_FILE="$KODIR/srcver"
+CUSTOM_SRCVER="$LKMDIR/custom.srcver"
 DL_DIR="${RKPVB_TEST_DL:-/sdcard/Download}"
 DUMP_NAME="rkpvb-kernel-info.txt"
 
@@ -158,6 +164,13 @@ PROC_MODULES="${RKPVB_TEST_PROC_MODULES:-/proc/modules}"
 PARAMS="${RKPVB_TEST_PARAMS:-/sys/module/$MODNAME/parameters}"
 is_loaded() { grep -q "^$MODNAME " "$PROC_MODULES" 2>/dev/null; }
 ko_sum() { cksum < "$1" 2>/dev/null | awk '{ print $1 "-" $2 }'; }
+# the module's current object source version, and whether an installed object of your own is older than it
+shipped_srcver() { head -n 1 "$SRCVER_FILE" 2>/dev/null | tr -d '\r \t'; }
+src_stale() {
+  [ -f "$CUSTOM_KO" ] || return 1
+  _sv=$(shipped_srcver); _rv=$(head -n 1 "$CUSTOM_SRCVER" 2>/dev/null | tr -d '\r \t')
+  [ -n "$_sv" ] && [ -n "$_rv" ] && [ "$_sv" != "$_rv" ]
+}
 boot_id() { cat "${RKPVB_TEST_BOOTID:-/proc/sys/kernel/random/boot_id}" 2>/dev/null; }
 # tests load and unload through a stand-in (RKPVB_TEST_INSMOD), never the real kernel
 do_rmmod() { if [ -n "$RKPVB_TEST_INSMOD" ]; then "$RKPVB_TEST_INSMOD" rmmod; else rmmod "$MODNAME" 2>/dev/null; fi; }
@@ -685,7 +698,8 @@ cmd_reload() {
   _old=$(cut -d' ' -f1 "$LOADED" 2>/dev/null)
   if [ -n "$_new" ] && [ "$_new" = "$_old" ]; then
     cmd_sync >/dev/null 2>&1
-    _res=same
+    # your own installed object is still in, but the update changed the module's object: it cannot rebuild yours for you
+    if src_stale; then _res=self-built-stale; else _res=same; fi
   elif [ -z "$_new" ]; then
     _res=kept-old                              # this kernel can load none of the update's objects: keep the one in
   else
@@ -749,6 +763,9 @@ cmd_status() {
     echo "RKPVB_KO="
     echo "RKPVB_SRC=none"
   fi
+  # an installed object of your own, and whether it is older than the module's current object (needs a rebuild)
+  if [ -f "$CUSTOM_KO" ]; then echo "RKPVB_SELFBUILT=1"; else echo "RKPVB_SELFBUILT=0"; fi
+  if src_stale; then echo "RKPVB_SRC_STALE=1"; else echo "RKPVB_SRC_STALE=0"; fi
   if [ -f "$AUTOFLAG" ]; then echo "RKPVB_AUTO=1"; else echo "RKPVB_AUTO=0"; fi
   if [ -f "$VB_APPS_OFF" ]; then echo "RKPVB_APPS_OFF=1"; else echo "RKPVB_APPS_OFF=0"; fi
   if [ -f "$MFR_OFF" ]; then echo "RKPVB_MFR_OFF=1"; else echo "RKPVB_MFR_OFF=0"; fi
@@ -811,12 +828,13 @@ cmd_install() {
   mkdir -p "$LKMDIR" && cp -f "$_f" "$CUSTOM_KO.new" && chmod 0600 "$CUSTOM_KO.new" && mv -f "$CUSTOM_KO.new" "$CUSTOM_KO" \
     || { rm -f "$CUSTOM_KO.new"; echo "RKPVB_INSTALL=copy-failed"; return 1; }
   echo "${_f##*/}" > "$LKMDIR/custom.src"
+  shipped_srcver > "$CUSTOM_SRCVER" 2>/dev/null   # the object source version this build was made against (srcver)
   rm -f "$MADE_SRC" "$MADE_VM" "$MADE_KO"
   echo "RKPVB_INSTALL=ok"
 }
 
 cmd_remove() {
-  rm -f "$CUSTOM_KO" "$LKMDIR/custom.src" "$MADE_SRC" "$MADE_VM" "$MADE_KO"
+  rm -f "$CUSTOM_KO" "$LKMDIR/custom.src" "$CUSTOM_SRCVER" "$MADE_SRC" "$MADE_VM" "$MADE_KO"
   rmdir "$LKMDIR" 2>/dev/null
   echo "RKPVB_REMOVE=ok"
 }
@@ -911,7 +929,7 @@ cmd_make() {
       if [ -n "$_vm" ]; then printf '%s\n' "$_vm" > "$MADE_VM"; else rm -f "$MADE_VM" "$MADE_KO"; fi
       printf '%s\n' "$_label" > "$MADE_SRC"
       printf '%s\n' "$_kmi" > "$KMI_PICK"      # the KMI it was made for stays chosen
-      rm -f "$CUSTOM_KO" "$LKMDIR/custom.src"   # it takes the place of an installed object of your own
+      rm -f "$CUSTOM_KO" "$LKMDIR/custom.src" "$CUSTOM_SRCVER"   # it takes the place of an installed object of your own
       _anyway=""
       if is_loaded; then guard_off_later; else rm -f "$GUARD"; fi
       echo "RKPVB_MAKE=ok"
@@ -1049,6 +1067,7 @@ case "$1" in
                { print "RKPVB_MFR_APP=" $0 }'; fi ;;
   keep)    cmd_keep ;;
   keep-start) keep_start; echo "RKPVB_KEEP=started" ;;   # the WebUI, when an update left the keeper stopped
-  *) echo "usage: rkpvb_lkm.sh kmi|va|load [debug]|boot|unload|status|sync|dump|install [file]|remove|kmis|setkmi <kmi|auto>|parts|make <part|file>|mfr|mfr-test <pkg> <value>|keep|hotload|reload|reload-after <staged> <live>|probe" >&2; exit 2 ;;
+  srcstale) if src_stale; then echo "RKPVB_SRC_STALE=1"; else echo "RKPVB_SRC_STALE=0"; fi ;;   # updater: is the installed object older than this update's
+  *) echo "usage: rkpvb_lkm.sh kmi|va|load [debug]|boot|unload|status|sync|dump|install [file]|remove|kmis|setkmi <kmi|auto>|parts|make <part|file>|mfr|mfr-test <pkg> <value>|keep|hotload|reload|reload-after <staged> <live>|probe|srcstale" >&2; exit 2 ;;
 esac
 exit 0
