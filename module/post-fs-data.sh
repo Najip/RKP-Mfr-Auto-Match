@@ -276,9 +276,28 @@ EOF
 # service.sh watches the dump folder while the prop is changed, so the switch happens within seconds, not at the next
 # boot. CAM_CRASH_NEW=1 when this run found it (logged once dlog exists).
 CAM_CRASH_NEW=0
+MIN_VALID_EPOCH=1577836800
+
+# Touch GLOBAL_STAMP and clamp its mtime up to the newest existing tombstone so an unsynced
+# early-boot clock (e.g. 1970 before time_daemon) never makes old crash dumps look newer (-nt).
+stamp_global_since() {
+  touch "$GLOBAL_STAMP" 2>/dev/null || return 1
+  chmod 0644 "$GLOBAL_STAMP" 2>/dev/null
+  if [ -d "$TOMBSTONE_DIR" ]; then
+    for _t in "$TOMBSTONE_DIR"/tombstone_*; do
+      [ -f "$_t" ] && [ "$_t" -nt "$GLOBAL_STAMP" ] && touch -r "$_t" "$GLOBAL_STAMP" 2>/dev/null
+    done
+  fi
+}
+
 camera_crash_check() {
   [ -f "$CAM_CRASH_FILE" ] && return 0
   [ -f "$GLOBAL_STAMP" ] && [ -d "$TOMBSTONE_DIR" ] || return 1
+  # On Qualcomm SoCs (e.g. SM8650), post-fs-data can run before time_daemon restores wall-clock
+  # time (1970-xx-xx); a pre-2020 stamp mtime cannot tell old tombstones from new ones.
+  _stamp_ts=$(stat -c '%Y' "$GLOBAL_STAMP" 2>/dev/null)
+  case "$_stamp_ts" in ''|*[!0-9]*) _stamp_ts="" ;; esac
+  [ -n "$_stamp_ts" ] && [ "$_stamp_ts" -lt "$MIN_VALID_EPOCH" ] && return 1
   for _t in "$TOMBSTONE_DIR"/tombstone_*; do
     case "$_t" in *.pb) continue ;; esac
     [ -f "$_t" ] && [ "$_t" -nt "$GLOBAL_STAMP" ] || continue
@@ -2174,8 +2193,7 @@ if [ -n "$RP" ]; then
       PROP_CHANGED=1
       # the camera safety net only counts crashes from here on (see camera_crash_check)
       if [ -n "$REAL_MFR" ] && [ "$REAL_MFR" != "$MFR" ]; then
-        touch "$GLOBAL_STAMP" 2>/dev/null
-        chmod 0644 "$GLOBAL_STAMP" 2>/dev/null
+        stamp_global_since
       fi
     fi
   elif [ "$CUR_M" = "$MFR" ] && [ -n "$REAL_MFR" ] && [ "$REAL_MFR" != "$MFR" ]; then
