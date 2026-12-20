@@ -58,6 +58,24 @@ cam_check() {
   return 1
 }
 
+# Refresh GLOBAL_STAMP once wall-clock time is synced if post-fs-data ran with an unsynced RTC
+# (pre-2020 mtime), clamping up to any newer existing tombstone so live watching can resume safely.
+if [ -f "$GLOBAL_STAMP" ]; then
+  _stamp_ts=$(stat -c '%Y' "$GLOBAL_STAMP" 2>/dev/null)
+  _now_ts=$(date '+%s' 2>/dev/null)
+  case "$_stamp_ts" in ''|*[!0-9]*) _stamp_ts="" ;; esac
+  case "$_now_ts" in ''|*[!0-9]*) _now_ts="" ;; esac
+  if [ -n "$_stamp_ts" ] && [ "$_stamp_ts" -lt 1577836800 ] && [ -n "$_now_ts" ] && [ "$_now_ts" -ge 1577836800 ]; then
+    touch "$GLOBAL_STAMP" 2>/dev/null
+    chmod 0644 "$GLOBAL_STAMP" 2>/dev/null
+    if [ -d "$TDIR" ]; then
+      for _t in "$TDIR"/tombstone_*; do
+        [ -f "$_t" ] && [ "$_t" -nt "$GLOBAL_STAMP" ] && touch -r "$_t" "$GLOBAL_STAMP" 2>/dev/null
+      done
+    fi
+  fi
+fi
+
 watch_needed || exit 0
 mkdir -p "$WTMP" 2>/dev/null
 if [ -n "$BB" ] && "$BB" --list 2>/dev/null | grep -qx inotifyd; then

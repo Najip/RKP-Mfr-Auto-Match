@@ -367,6 +367,23 @@ run
 chk "safety net: kept stock at the next boot" '[ "$(prop ro.product.manufacturer)" = samsung ] && grep -qx "STOCK_GLOBAL_MFR=1" "$CONF"'
 chk "safety net: the boot line says why" 'grep -q "kept stock after a camera crash" "$MOD/last.log"'
 rm -f "$MARK"; rm -rf "$TS"
+# unsynced early-boot RTC (1970) must not match historical camera tombstones
+sam16
+touch -d "1970-04-18 07:48:45" "$STAMP"
+tomb tombstone_07 /vendor/bin/hw/vendor.qti.camera.provider-service_64
+chk "safety net: pre-2020 stamp ignores historical camera tombstones" '[ "$(run --cam-check)" = "CAM_CRASH=0" ] && [ ! -e "$MARK" ]'
+rm -f "$MARK"; rm -rf "$TS"
+# clamping GLOBAL_STAMP to the newest existing tombstone protects against unsynced early-boot clocks
+phone Xiaomi "2407FPN8EG" degas
+tomb tombstone_08 /vendor/bin/hw/vendor.qti.camera.provider-service_64
+touch -d "2030-01-01 00:00:00" "$TS/tombstone_08"
+run
+chk "safety net: stamp is clamped up to existing tombstone mtime" '[ -f "$STAMP" ] && [ ! "$TS/tombstone_08" -nt "$STAMP" ]'
+chk "safety net: existing tombstone does not trigger after stamp clamp" '[ "$(run --cam-check)" = "CAM_CRASH=0" ] && [ ! -e "$MARK" ]'
+tomb tombstone_09 /vendor/bin/hw/vendor.qti.camera.provider-service_64
+touch -d "2030-01-02 00:00:00" "$TS/tombstone_09"
+chk "safety net: newer tombstone still triggers after stamp clamp" '[ "$(run --cam-check)" = "CAM_CRASH=1" ] && grep -q "tombstone_09" "$MARK"'
+rm -f "$MARK"; rm -rf "$TS"
 run
 chk "safety net: deleting the mark tries the change again" '[ "$(prop ro.product.manufacturer)" = Google ]'
 for proc in /vendor/bin/hw/android.hardware.camera.provider@2.4-service_64 /vendor/bin/hw/vendor.qti.camera.provider-service_64 /vendor/bin/hw/camerahalserver; do
