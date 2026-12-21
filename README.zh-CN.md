@@ -29,7 +29,7 @@
 
 ## 快速开始
 
-1. 需要一个密钥库模块（首选原版 [Oh My Keymint](https://github.com/qwq233/OhMyKeymint)；也能检测 TrickyStore、TrickyStore OSS、TEESimulator 和 TEESimulator-RS）。GKI 内核（`android12-5.10` 至 `android17-6.18`）可直接运行内核对象；Zygisk 提供者（ReZygisk、Zygisk Next、BreZygisk、NeoZygisk、Magisk Zygisk 等）作为后备，内核对象能加载时不是必需的。
+1. 需要一个密钥库模块（首选 [TeeKa](https://github.com/Najip/TeeKa)；也能检测 TrickyStore、TrickyStore OSS、TEESimulator 和 TEESimulator-RS）。GKI 内核（`android12-5.10` 至 `android17-6.18`）可直接运行内核对象；Zygisk 提供者（ReZygisk、Zygisk Next、BreZygisk、NeoZygisk、Magisk Zygisk 等）作为后备，内核对象能加载时不是必需的。
 2. 在 KSU / APatch / Magisk 中刷入 Releases 里的 zip。没有 Zygisk 时，安装程序会加载内核对象并以 LKM 模式安装；若对象无法加载，安装会停止并告诉你。更新为热安装；只有模块卡片提示时才需要重启。
 3. 打开 WebUI。若已安装 Zygisk，请进入 **设置** 的内核补丁卡片，点击 **热加载**，成功后开启 **每次开机加载**。之后首页显示 **模式：LKM**。如果你的密钥库不是 RKP，或手机本来就一致，模块不会改动任何内容。
 
@@ -55,7 +55,7 @@
 | 页面 | 内容 |
 | --- | --- |
 | [密钥库模块](docs/zh-CN/keystore.md) | 支持的模块、密钥库位置、如何选定生效的密钥库 |
-| [工作原理](docs/zh-CN/how-it-works.md) | 内核对象与 LKM 模式、Zygisk 后备、属性、白名单 / 黑名单模式、检测器应用、Oh My Keymint 认证 ID |
+| [工作原理](docs/zh-CN/how-it-works.md) | 内核对象与 LKM 模式、Zygisk 后备、属性、白名单 / 黑名单模式、检测器应用、密钥库引擎的认证 ID |
 | [安装](docs/zh-CN/install.md) | 安装、热安装、无 Zygisk 的 LKM 模式、更新、卸载、dry-run |
 | [WebUI](docs/zh-CN/webui.md) | 首页、应用、设置标签页 |
 | [说明](docs/zh-CN/notes.md) | Pixel 相机、严格的银行 / UPI 应用 |
@@ -65,11 +65,11 @@
 
 ## 推荐搭配
 
-[Najip/OhMyKeymint-webui-addon](https://github.com/Najip/OhMyKeymint-webui-addon)：原版 [Oh My Keymint](https://github.com/qwq233/OhMyKeymint)（qwq233）的独立 KernelSU WebUI 附加模块。可编辑 OMK 的目标列表、信任值、设备身份、过滤以及 TEE / StrongBox keybox，并在其首页和模块管理器中显示 OMK 状态。
+[TeeKa](https://github.com/Najip/TeeKa)：带内置 KernelSU WebUI 的密钥库引擎。单个模块即可管理目标列表、信任值、设备身份、过滤以及 TEE / StrongBox keybox，并在其首页和模块管理器中显示状态——无需单独的 WebUI 附加模块。
 
-在 RKP Manufacturer Auto-Match 之外同时安装原版 Oh My Keymint 和这个附加模块是**可选但推荐的**；三者可以配合使用，并且互相推荐（OhMyKeymint-webui-addon 的 README 也推荐本模块）。本模块的安装程序只会打印一条简短说明（🟢 已安装 / 🟡 可选，附链接），不会询问，也不会为它们安装或更改任何东西。
+在 RKP Manufacturer Auto-Match 之外同时安装 TeeKa 是**可选但推荐的**；两者可以配合使用，并且互相推荐。本模块的安装程序只会打印一条简短说明（🟢 已安装 / 🟡 可选，附链接），不会询问，也不会为它安装或更改任何东西。
 
-本模块的主页有对应的**推荐模块**卡片：已安装时显示 🔗 **已连接**，未安装时显示 🟡 黄色和**安装**按钮。按钮会从 GitHub 下载最新的正式版；还没有正式版时下载最新的预发布版，绝不下载 Canary 构建（仅限该仓库，并校验确为该附加模块），再通过你的模块管理器安装，无需浏览器。失败时不会更改任何内容。
+本模块的主页有对应的**推荐模块**卡片：已安装时显示 🔗 **已连接**，未安装时显示 🟡 黄色和**安装**按钮。按钮会从 GitHub 下载最新的正式版；还没有正式版时下载最新的预发布版，绝不下载 Canary 构建（仅限该仓库，并校验确为 TeeKa），再通过你的模块管理器安装，无需浏览器。失败时不会更改任何内容。
 
 
 ### 一起使用更好（可选）
@@ -106,6 +106,6 @@
 ## 致谢
 
 - [dlagia](https://github.com/dlagia)：最初的想法与 RKP 厂商修复脚本（[`archive/fix-rkp.sh`](archive/fix-rkp.sh)），本模块由此发展而来。
-- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint)：原版 Oh My Keymint，首选的密钥库模块。
+- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint)：原版 Oh My Keymint，受支持的密钥库模块；推荐的引擎 TeeKa 是它的分支。
 - [ITxiao6666/OhMyKeymint](https://github.com/ITxiao6666/OhMyKeymint)：它的分支版本，最初测试所用的环境，仍受支持。
 - [5ec1cff/TrickyStore](https://github.com/5ec1cff/TrickyStore)、[beakthoven/TrickyStoreOSS](https://github.com/beakthoven/TrickyStoreOSS)、[JingMatrix/TEESimulator](https://github.com/JingMatrix/TEESimulator)、[Enginex0/TEESimulator-RS](https://github.com/Enginex0/TEESimulator-RS)：受支持的密钥库提供者。

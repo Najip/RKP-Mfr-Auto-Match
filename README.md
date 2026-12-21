@@ -29,7 +29,7 @@ At boot it reads `map[3]` straight from the keybox that your keystore module act
 
 ## Quick start
 
-1. Have a keystore module (the original [Oh My Keymint](https://github.com/qwq233/OhMyKeymint) is preferred; TrickyStore, TrickyStore OSS, TEESimulator and TEESimulator-RS are detected too). A GKI kernel (`android12-5.10` to `android17-6.18`) runs the kernel object as is; a Zygisk provider (ReZygisk, Zygisk Next, BreZygisk, NeoZygisk, Magisk Zygisk, ...) is the fallback and is not required when the object loads.
+1. Have a keystore module ([TeeKa](https://github.com/Najip/TeeKa) is preferred; TrickyStore, TrickyStore OSS, TEESimulator and TEESimulator-RS are detected too). A GKI kernel (`android12-5.10` to `android17-6.18`) runs the kernel object as is; a Zygisk provider (ReZygisk, Zygisk Next, BreZygisk, NeoZygisk, Magisk Zygisk, ...) is the fallback and is not required when the object loads.
 2. Flash the zip from Releases in KSU / APatch / Magisk. Without Zygisk, the installer loads the kernel object and installs in LKM mode; if the object will not load there, it stops and tells you. Updates install hot; reboot only when the module card asks for it.
 3. Open the WebUI. With Zygisk installed, go to **Settings**, kernel patch card, tap **Hot load**, and once it works turn on **Load at every boot**. Home then shows **Mode: LKM**. If your keybox is not RKP, or your phone already matches, the module touches nothing.
 
@@ -55,7 +55,7 @@ Found a problem? In the WebUI open **Settings > Report Issue**. If a keystore en
 | Page | What is in it |
 | --- | --- |
 | [Keystore modules](docs/keystore.md) | Supported modules, keybox locations, how the active keybox is chosen |
-| [How it works](docs/how-it-works.md) | The kernel object and LKM mode, Zygisk fallback, props, whitelist / blacklist mode, detector apps, Oh My Keymint attestation IDs |
+| [How it works](docs/how-it-works.md) | The kernel object and LKM mode, Zygisk fallback, props, whitelist / blacklist mode, detector apps, the keystore engine's attestation IDs |
 | [Install](docs/install.md) | Install, hot-install, LKM mode without Zygisk, update, uninstall, dry-run |
 | [WebUI](docs/webui.md) | Home, Apps and Settings tabs |
 | [Notes](docs/notes.md) | Pixel Camera, strict banking / UPI apps |
@@ -65,11 +65,11 @@ Found a problem? In the WebUI open **Settings > Report Issue**. If a keystore en
 
 ## Recommended pair
 
-[Najip/OhMyKeymint-webui-addon](https://github.com/Najip/OhMyKeymint-webui-addon): a separate KernelSU WebUI addon for the original [Oh My Keymint](https://github.com/qwq233/OhMyKeymint) by qwq233. It edits OMK's target list, trust values, device identity, filter and TEE / StrongBox keyboxes, and shows OMK's status on its first page and in the module manager.
+[TeeKa](https://github.com/Najip/TeeKa): a keystore engine with a built-in KernelSU WebUI. One module handles the target list, trust values, device identity, filter and TEE / StrongBox keyboxes, and shows its status on its first page and in the module manager — no separate WebUI addon needed.
 
-Installing both the original Oh My Keymint and this addon next to RKP Manufacturer Auto-Match is **optional but recommended**; the three are made to work together, and each one points to the others (the OhMyKeymint-webui-addon README recommends this module too). The installer of this module only prints a short note about them (🟢 installed / 🟡 optional, with the link); it never asks, installs or changes anything for them.
+Installing TeeKa next to RKP Manufacturer Auto-Match is **optional but recommended**; the two are made to work together, and each one points to the other. The installer of this module only prints a short note about it (🟢 installed / 🟡 optional, with the link); it never asks, installs or changes anything for it.
 
-The Home tab here has a **Recommended modules** card for it: 🔗 **Connected** when it is installed, 🟡 yellow with an **Install** button when it is not. The button downloads the latest full release from GitHub, or the newest pre-release while there is no full release yet, and never a canary build (that repository only, checked to be the addon) and installs it with your module manager, no browser needed. If it fails, nothing is changed.
+The Home tab here has a **Recommended modules** card for it: 🔗 **Connected** when it is installed, 🟡 yellow with an **Install** button when it is not. The button downloads the latest full release from GitHub, or the newest pre-release while there is no full release yet, and never a canary build (that repository only, checked to be TeeKa) and installs it with your module manager, no browser needed. If it fails, nothing is changed.
 
 
 ### Better together (optional)
@@ -106,6 +106,6 @@ Easiest first. Details in [docs/roadmap.md](docs/roadmap.md).
 ## Credits
 
 - [dlagia](https://github.com/dlagia): original idea and RKP manufacturer fix script ([`archive/fix-rkp.sh`](archive/fix-rkp.sh)). This module grew from it.
-- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint): the original Oh My Keymint, the preferred keystore module.
+- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint): the original Oh My Keymint, a supported keystore module; the recommended engine, TeeKa, is a fork of it.
 - [ITxiao6666/OhMyKeymint](https://github.com/ITxiao6666/OhMyKeymint): a fork of it, the setup this was first tested against; still supported.
 - [5ec1cff/TrickyStore](https://github.com/5ec1cff/TrickyStore), [beakthoven/TrickyStoreOSS](https://github.com/beakthoven/TrickyStoreOSS), [JingMatrix/TEESimulator](https://github.com/JingMatrix/TEESimulator), [Enginex0/TEESimulator-RS](https://github.com/Enginex0/TEESimulator-RS): supported keystore providers.

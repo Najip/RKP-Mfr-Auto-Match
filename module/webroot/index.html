@@ -958,8 +958,8 @@
         <div class="app-list">
           <div class="app-item">
             <div class="app-info">
-              <div class="app-name">OhMyKeymint-webui-addon</div>
-              <div class="setting-desc" style="margin:2px 0 0;" data-i18n="rec.omkui.desc">WebUI for Oh My Keymint: targets, trust, device, filter and keyboxes. The recommended pair.</div>
+              <div class="app-name">TeeKa</div>
+              <div class="setting-desc" style="margin:2px 0 0;" data-i18n="rec.omkui.desc">TeeKa: a keystore engine with a built-in WebUI for targets, trust, device, filter and keyboxes. The recommended pair.</div>
               <!-- under the text: a long canary version next to it squeezed the description into a narrow column -->
               <span id="recOmkUi" class="pill warn" style="margin-top:6px;word-break:break-all;">...</span>
             </div>
@@ -1009,7 +1009,7 @@
     </section>
 
     <!-- DIAGNOSTICS TAB: always visible. It holds the read-only Props Health Check; when the keybox does not match this
-         phone's own manufacturer it offers "Find a matching keybox" (opens OhMyKeymint), so the mismatch is actionable
+         phone's own manufacturer it offers "Find a matching keybox" (opens TeeKa), so the mismatch is actionable
          rather than just noise. The developer log tools below (devBox) stay hidden until the developer option is
          unlocked (5 taps on the Home status banner). -->
     <section id="tab-diag" class="tab-panel">
@@ -1442,7 +1442,7 @@
   // (VB_OFF_PATH exists: only Duck gets the patch; the picks stay for later).
   var VB_APPS_PATH = RKP_STATE + "/vb_apps";
   var VB_OFF_PATH = RKP_STATE + "/vb_apps_off";
-  // The OMK WebUI addon opens this WebUI on a card by leaving this short-lived hint just before it does (crosswebui.sh):
+  // TeeKa's WebUI opens this WebUI on a card by leaving this short-lived hint just before it does (crosswebui.sh):
   // "lkm" = the kernel patch card in Settings, "vbapps" = the Apps tab (its Boot state switches).
   var OPEN_HINT = RKP_STATE + "/open_hint";
   var DUCK_PKG = "com.eltavine.duckdetector";
@@ -1546,7 +1546,7 @@
       "sb.ack": "I understand.",
       "sb.dismiss": "Dismiss",
       "rec.title": "Recommended modules",
-      "rec.omkui.desc": "WebUI for Oh My Keymint: targets, trust, device, filter and keyboxes. The recommended pair.",
+      "rec.omkui.desc": "TeeKa: a keystore engine with a built-in WebUI for targets, trust, device, filter and keyboxes. The recommended pair.",
       "rec.installed": "Installed {version}",
       "rec.connected": "Connected {version}",
       "rec.pairOn": "Working together:",
@@ -1826,7 +1826,7 @@
       "toast.lkmMfrOff": "Zygisk does the manufacturer again",
       "kv.attestMfr": "Attestation ID manufacturer",
       "props.stockNote": "ro.product.manufacturer is left as it is on this phone: its own camera stops working with another value. Apps still get the keybox manufacturer.",
-      "attest.note": "Oh My Keymint validates attestation IDs against config.toml, so this stays {attest} while the keybox manufacturer is {mfr}. This keeps key generation and Play Integrity working. For full consistency, set manufacturer under [device] in OMK config.toml to {mfr} and restart OMK.",
+      "attest.note": "The keystore engine validates attestation IDs against its config.toml, so this stays {attest} while the keybox manufacturer is {mfr}. This keeps key generation and Play Integrity working. For full consistency, set manufacturer under [device] in the engine config.toml to {mfr} and restart it.",
       "kv.zygisk": "Zygisk backend",
       "kv.mode": "Mode",
       "mode.zygisk": "Zygisk",
@@ -1901,7 +1901,7 @@
       "banner.zygiskMissing.title": "Zygisk backend missing",
       "banner.zygiskMissing.desc": "Install ReZygisk, Zygisk Next, BreZygisk, NeoZygisk, or enable Magisk Zygisk for this module to work.",
       "banner.noKeybox.title": "No keybox.xml found",
-      "banner.noKeybox.desc": "Checked Oh My Keymint, TrickyStore, TrickyStore OSS, TEESimulator and TEESimulator-RS keybox locations.",
+      "banner.noKeybox.desc": "Checked TeeKa, Oh My Keymint, TrickyStore, TrickyStore OSS, TEESimulator and TEESimulator-RS keybox locations.",
       "banner.nonRkp.title": "Module not required",
       "banner.nonRkp.desc": "Your active keybox is not an RKP keybox (no RKP provisioning extension found). You do not need this module for it, and nothing will be changed.",
       "banner.noMap3.title": "Module not required",
@@ -2049,7 +2049,7 @@
       "sb.ack": "我已了解。",
       "sb.dismiss": "关闭提示",
       "rec.title": "推荐模块",
-      "rec.omkui.desc": "Oh My Keymint 的 WebUI：目标、信任、设备、过滤和 keybox。推荐搭配。",
+      "rec.omkui.desc": "TeeKa：带内置 WebUI 的密钥库引擎（目标、信任、设备、过滤和 keybox）。推荐搭配。",
       "rec.installed": "已安装 {version}",
       "rec.connected": "已连接 {version}",
       "rec.pairOn": "协同工作：",
@@ -2329,7 +2329,7 @@
       "toast.lkmMfrOff": "制造商重新由 Zygisk 处理",
       "kv.attestMfr": "认证 ID 厂商",
       "props.stockNote": "在这台手机上 ro.product.manufacturer 保持原值：改成其他值后系统自带相机无法工作。应用仍会获得 keybox 的厂商。",
-      "attest.note": "Oh My Keymint 会用 config.toml 校验认证 ID，因此这里保持 {attest}，而密钥库厂商为 {mfr}。这样可保证密钥生成和 Play Integrity 正常。如需完全一致，可将 OMK config.toml 中 [device] 的 manufacturer 改为 {mfr} 并重启 OMK。",
+      "attest.note": "密钥库引擎会用 config.toml 校验认证 ID，因此这里保持 {attest}，而密钥库厂商为 {mfr}。这样可保证密钥生成和 Play Integrity 正常。如需完全一致，可将引擎 config.toml 中 [device] 的 manufacturer 改为 {mfr} 并重启引擎。",
       "kv.zygisk": "Zygisk 后端",
       "kv.mode": "模式",
       "mode.zygisk": "Zygisk",
@@ -2404,7 +2404,7 @@
       "banner.zygiskMissing.title": "缺少 Zygisk 后端",
       "banner.zygiskMissing.desc": "请安装 ReZygisk、Zygisk Next、BreZygisk、NeoZygisk，或启用 Magisk Zygisk 以使用本模块。",
       "banner.noKeybox.title": "未找到 keybox.xml",
-      "banner.noKeybox.desc": "已检查 Oh My Keymint、TrickyStore、TrickyStore OSS、TEESimulator 与 TEESimulator-RS 的密钥库位置。",
+      "banner.noKeybox.desc": "已检查 TeeKa、Oh My Keymint、TrickyStore、TrickyStore OSS、TEESimulator 与 TEESimulator-RS 的密钥库位置。",
       "banner.nonRkp.title": "无需本模块",
       "banner.nonRkp.desc": "当前使用的密钥库不是 RKP 密钥库（未找到 RKP 配置扩展）。无需本模块，也不会修改任何内容。",
       "banner.noMap3.title": "无需本模块",
@@ -2870,10 +2870,10 @@
     return String(v || "").trim().toLowerCase();
   }
 
-  // Open OhMyKeymint's WebUI (its Keybox tab is where a matching keybox is imported). Falls back to the repo page when the
+  // Open TeeKa's WebUI (its Keybox tab is where a matching keybox is imported). Falls back to the repo page when the
   // addon is not installed or cannot be opened from here.
   function openOmkKeybox() {
-    ksuExec("sh " + CROSS_SH + " open omk_control 'OhMyKeymint'").then(function (res) {
+    ksuExec("sh " + CROSS_SH + " open teeka 'TeeKa'").then(function (res) {
       if (!/^OPENED/m.test(String(res.stdout || ""))) openExternalUrl(ADDON.repo);
     });
   }
@@ -3658,7 +3658,7 @@
   var updAuto = false, updLater = [], crossUpd = null;
   // The companion module (OMK WebUI addon). Its WebUI writes this note when it finds a newer version on its chosen
   // channel (any install of it removes the note). While linked to the OhMyKeymint card its WebUI opens from that card.
-  var ADDON = { id: "omk_control", ids: "omk_control oh_my_keymint", name: "OMK WebUI addon", note: "/data/adb/omk_control/self_update.note", repo: "https://github.com/Najip/OhMyKeymint-webui-addon" };
+  var ADDON = { id: "teeka", ids: "teeka", name: "TeeKa", note: "/data/adb/teeka/webui/self_update.note", repo: "https://github.com/Najip/TeeKa" };
   var CROSS_SH = "/data/adb/modules/rkp_mfr_auto/crosswebui.sh";
   var CROSS_OUT = RKP_STATE + "/cross";
   function b64utf8(str) { return btoa(unescape(encodeURIComponent(str))); }
@@ -4239,7 +4239,7 @@
 
   // Recommended pair: the OMK WebUI addon. Green when installed, yellow when not.
   function loadRecommended() {
-    var cmd = 'L=/data/adb/modules/omk_control; P=/data/adb/modules_update/omk_control; ' +
+    var cmd = 'L=/data/adb/modules/teeka; P=/data/adb/modules_update/teeka; ' +
       'if [ -f "$P/module.prop" ]; then echo "pending|$(sed -n "s/^version=//p" "$P/module.prop" | head -n 1)"; ' +
       'elif [ -f "$L/module.prop" ] && [ ! -f "$L/remove" ]; then echo "installed|$(sed -n "s/^version=//p" "$L/module.prop" | head -n 1)"; ' +
       'else echo "missing|"; fi';

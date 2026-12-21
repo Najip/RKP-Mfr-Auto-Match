@@ -1,28 +1,28 @@
 #!/bin/sh
-# Fixture tests for the "Install" button of the recommended WebUI addon (post-fs-data.sh --install-addon): it takes the
+# Fixture tests for the "Install" button of the recommended module TeeKa (post-fs-data.sh --install-addon): it takes the
 # latest full release, or the newest pre-release while there is no full release, and never a canary build.
 cd "$(dirname "$0")/.."
 fail=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-D="https://github.com/Najip/OhMyKeymint-webui-addon/releases/download"
+D="https://github.com/Najip/TeeKa/releases/download"
 
 # --- which zip is picked from a GitHub reply
 sed -n '/^addon_zip_url() {/,/^}/p' module/post-fs-data.sh > "$T/pick.sh"
 . "$T/pick.sh"
 rel() {  # tag, asset name, prerelease: one release object, formatted like the GitHub API
-  printf '  {\n    "tag_name": "%s",\n    "prerelease": %s,\n    "assets": [\n      {\n        "name": "%s",\n        "browser_download_url": "%s/%s/%s"\n      }\n    ],\n    "zipball_url": "https://api.github.com/repos/Najip/OhMyKeymint-webui-addon/zipball/%s"\n  }' "$1" "$3" "$2" "$D" "$1" "$2" "$1"
+  printf '  {\n    "tag_name": "%s",\n    "prerelease": %s,\n    "assets": [\n      {\n        "name": "%s",\n        "browser_download_url": "%s/%s/%s"\n      }\n    ],\n    "zipball_url": "https://api.github.com/repos/Najip/TeeKa/zipball/%s"\n  }' "$1" "$3" "$2" "$D" "$1" "$2" "$1"
 }
-CANARY=$(rel canary OhMyKeymint-webui-addon-canary-v0.1.2-abc1234.zip true)
-PRE1=$(rel v0.1.1-pre.1 OhMyKeymint-webui-addon-v0.1.1-pre.1.zip true)
-PRE2=$(rel v0.1.1-pre.2 OhMyKeymint-webui-addon-v0.1.1-pre.2.zip true)
-FULL=$(rel v0.1.1 OhMyKeymint-webui-addon-v0.1.1.zip false)
+CANARY=$(rel canary TeeKa-canary-v0.1.2-abc1234.zip true)
+PRE1=$(rel v0.1.1-pre.1 TeeKa-v0.1.1-pre.1.zip true)
+PRE2=$(rel v0.1.1-pre.2 TeeKa-v0.1.1-pre.2.zip true)
+FULL=$(rel v0.1.1 TeeKa-v0.1.1.zip false)
 list() { printf '[\n'; first=1; for r in "$@"; do [ $first = 1 ] || printf ',\n'; first=0; printf '%s' "$r"; done; printf '\n]\n'; }
 
-chk "a full release: its zip" '[ "$(addon_zip_url "$FULL")" = "$D/v0.1.1/OhMyKeymint-webui-addon-v0.1.1.zip" ]'
-chk "list, canary first: the newest pre-release" '[ "$(addon_zip_url "$(list "$CANARY" "$PRE2" "$PRE1")")" = "$D/v0.1.1-pre.2/OhMyKeymint-webui-addon-v0.1.1-pre.2.zip" ]'
-chk "list, canary in the middle: still the newest pre-release" '[ "$(addon_zip_url "$(list "$PRE2" "$CANARY" "$PRE1")")" = "$D/v0.1.1-pre.2/OhMyKeymint-webui-addon-v0.1.1-pre.2.zip" ]'
+chk "a full release: its zip" '[ "$(addon_zip_url "$FULL")" = "$D/v0.1.1/TeeKa-v0.1.1.zip" ]'
+chk "list, canary first: the newest pre-release" '[ "$(addon_zip_url "$(list "$CANARY" "$PRE2" "$PRE1")")" = "$D/v0.1.1-pre.2/TeeKa-v0.1.1-pre.2.zip" ]'
+chk "list, canary in the middle: still the newest pre-release" '[ "$(addon_zip_url "$(list "$PRE2" "$CANARY" "$PRE1")")" = "$D/v0.1.1-pre.2/TeeKa-v0.1.1-pre.2.zip" ]'
 chk "only a canary build: nothing" '[ -z "$(addon_zip_url "$(list "$CANARY")")" ]'
 chk "a canary tagged with a version: nothing" '[ -z "$(addon_zip_url "$(rel v0.1.2-canary-abc1234-b7 addon-canary-v0.1.2-abc1234.zip true)")" ]'
 chk "written Canary or CANARY: nothing" '[ -z "$(addon_zip_url "$(rel Canary Addon-CANARY.zip true)")" ]'
@@ -35,8 +35,8 @@ S="$T/root"; mkdir -p "$S/data/adb" "$S/data/local/tmp" "$T/bin" "$T/web" "$T/mo
 sed "s#/data/#$S/data/#g; s#/sdcard/#$S/sdcard/#g; s#/dev/\\.rkp#$S/dev/.rkp#g" module/post-fs-data.sh > "$T/mod/post-fs-data.sh"
 sed "s#/data/#$S/data/#g" module/paths.sh > "$T/mod/paths.sh"
 cp module/module.prop "$T/mod/" 2>/dev/null
-mkzip() {  # name, marker: a zip that is the addon (module id omk_control)
-  mkdir -p "$T/z"; printf 'id=omk_control\nname=OMK WebUI addon\nversion=%s\n' "$2" > "$T/z/module.prop"
+mkzip() {  # name, marker: a zip that is TeeKa (module id teeka)
+  mkdir -p "$T/z"; printf 'id=teeka\nname=TeeKa\nversion=%s\n' "$2" > "$T/z/module.prop"
   ( cd "$T/z" && zip -q -X "$T/web/$1" module.prop ) || echo "FAIL zip tool"
 }
 mkzip full.zip full; mkzip pre2.zip pre2; mkzip pre1.zip pre1; mkzip canary.zip canary

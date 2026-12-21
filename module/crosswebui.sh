@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Opens the WebUI of the companion module (OMK WebUI addon <-> RKP-Mfr-Auto-Match) in the app that shows this WebUI.
+# Opens the WebUI of the companion module (TeeKa <-> RKP-Mfr-Auto-Match) in the app that shows this WebUI.
 # The same file ships in both modules.
 #
 # Which app: the one in front right now (dumpsys window), and only when that screen is a WebUI screen (its class name

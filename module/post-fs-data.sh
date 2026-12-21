@@ -627,6 +627,7 @@ parse_keybox() {
 #
 # Supported providers and where they keep the active keybox:
 #   Oh My Keymint    id=oh_my_keymint  /data/misc/keystore/omk/keybox.xml
+#   TeeKa            id=teeka          /data/misc/keystore/teeka/keybox.xml
 #   TrickyStore      id=tricky_store   /data/adb/tricky_store/keybox.xml
 #   TrickyStore OSS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
 #   TEESimulator-RS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
@@ -677,12 +678,13 @@ valid_mfr() {
   return 0
 }
 
-# Manufacturer that Oh My Keymint expects for attestation IDs. OMK validates the
-# IDs requested by keystore2 (taken from ro.product.*_for_attestation) against
-# config.toml [device], so this value must follow OMK instead of the keybox.
-omk_attest_manufacturer() {
+# Manufacturer an OMK-family engine (Oh My Keymint, TeeKa) expects for attestation
+# IDs. The engine validates the IDs requested by keystore2 (taken from
+# ro.product.*_for_attestation) against config.toml [device], so this value must
+# follow the engine's config instead of the keybox. Pass the engine's config paths.
+engine_attest_manufacturer() {
   cfg=""
-  for p in /data/misc/keystore/omk/config.toml /data/adb/omk/config.toml; do
+  for p in "$@"; do
     if [ -f "$p" ]; then
       cfg="$p"
       break
@@ -754,6 +756,7 @@ ks_labelv() {
   case "$_kid" in
     rkp_mfr_auto|omk_control) KS_LABEL=""; return ;;
     oh_my_keymint) KS_LABEL="OhMyKeymint"; return ;;
+    teeka) KS_LABEL="TeeKa"; return ;;
     teesim) KS_LABEL="TEESimulator"; return ;;
     tricky_store) KS_LABEL=$(ks_tricky_variant "$_kd" "$KS_NM"); return ;;
   esac
@@ -772,6 +775,7 @@ ks_labelv() {
     *TEESimulator*RS*|*TEESimulator-RS*) KS_LABEL="TEESimulatorRS"; return ;;
     *TEESimulator*|*TEESim*) KS_LABEL="TEESimulator"; return ;;
     *Tricky*Store*|*TrickyStore*) KS_LABEL="TrickyStore"; return ;;
+    *TeeKa*) KS_LABEL="TeeKa"; return ;;
     *Oh*Keymint*|*OhMyKeymint*) KS_LABEL="OhMyKeymint"; return ;;
   esac
   KS_LABEL=""
@@ -875,7 +879,7 @@ scan_ks_dirs() {
       if [ -f "$d/disable" ] || [ -f "$d/remove" ]; then en=0; fi
       case "$label" in
         TEESimulator|TEESimulatorRS|TrickyStore|TrickyStoreOSS) w=5 ;;
-        OhMyKeymint) w=4 ;;
+        OhMyKeymint|TeeKa) w=4 ;;
         *) w=3 ;;
       esac
       # entry layout: weight|family|enabled|module_dir
@@ -1006,6 +1010,10 @@ EOF
       try_keybox "/data/misc/keystore/omk/keybox_strongbox.xml" "$owner_disp" "$choose"
       try_keybox "/data/adb/omk/keybox_strongbox.xml" "$owner_disp" "$choose"
       ;;
+    TeeKa)
+      try_keybox "/data/misc/keystore/teeka/keybox.xml" "$owner_disp" "$choose"
+      try_keybox "/data/misc/keystore/teeka/keybox_strongbox.xml" "$owner_disp" "$choose"
+      ;;
   esac
 }
 
@@ -1039,7 +1047,7 @@ if [ -z "$KS_ENTRIES" ]; then
   warn unknown_setup
   for f in /data/adb/teesim/keybox.xml /data/adb/tricky_store/keybox.xml \
            /data/adb/TEESimulator/keybox.xml /data/adb/omk/keybox.xml \
-           /data/misc/keystore/omk/keybox.xml; do
+           /data/misc/keystore/omk/keybox.xml /data/misc/keystore/teeka/keybox.xml; do
     try_keybox "$f" "Unknown"
   done
 fi
@@ -1058,21 +1066,32 @@ if [ -n "$TEESIM_MFR_OVERRIDE" ] && [ -n "$MFR" ]; then
   esac
 fi
 
-# The keybox manufacturer drives the global prop, but Oh My Keymint validates
-# attestation IDs against its own config.toml. Sending the keybox manufacturer
-# there makes keygen fail with CANNOT_ATTEST_IDS and breaks Play Integrity, so
-# the attestation ID property follows OMK's configured identity instead.
+# The keybox manufacturer drives the global prop, but an OMK-family engine (Oh My
+# Keymint, TeeKa) validates attestation IDs against its own config.toml. Sending the
+# keybox manufacturer there makes keygen fail with CANNOT_ATTEST_IDS and breaks Play
+# Integrity, so the attestation ID property follows the engine's configured identity.
 ATTEST_MFR="$MFR"
 if [ -n "$MFR" ]; then
   case "$KB_OWNER" in
     "Oh My Keymint"*|"OhMyKeymint"*)
-      OMK_ATTEST_MFR=$(omk_attest_manufacturer)
+      OMK_ATTEST_MFR=$(engine_attest_manufacturer /data/misc/keystore/omk/config.toml /data/adb/omk/config.toml)
       if [ -n "$OMK_ATTEST_MFR" ]; then
         if valid_mfr "$OMK_ATTEST_MFR"; then
           ATTEST_MFR="$OMK_ATTEST_MFR"
           dlog "omk: attestation ID manufacturer=$OMK_ATTEST_MFR from config.toml (keybox map[3]=$MFR)"
         else
           dlog "omk: rejected unsafe manufacturer in config.toml"
+        fi
+      fi
+      ;;
+    "TeeKa"*)
+      TK_ATTEST_MFR=$(engine_attest_manufacturer /data/misc/keystore/teeka/config.toml)
+      if [ -n "$TK_ATTEST_MFR" ]; then
+        if valid_mfr "$TK_ATTEST_MFR"; then
+          ATTEST_MFR="$TK_ATTEST_MFR"
+          dlog "teeka: attestation ID manufacturer=$TK_ATTEST_MFR from config.toml (keybox map[3]=$MFR)"
+        else
+          dlog "teeka: rejected unsafe manufacturer in config.toml"
         fi
       fi
       ;;
@@ -1756,16 +1775,16 @@ addon_zip_url() {
     sed 's/.*:[[:space:]]*"//; s/"$//' | grep -v -i 'canary' | head -n 1
 }
 
-# Install the recommended WebUI addon (Najip/OhMyKeymint-webui-addon): download its latest full release from GitHub
+# Install the recommended module TeeKa (Najip/TeeKa): download its latest full release from GitHub
 # (that repository only), or its newest pre-release while there is no full release yet, never a canary build. Check
 # that the zip is that module, then run the manager's own installer. Nothing is changed if any step fails.
 # Prints ADDON_RESULT=ok|<reason>.
 if [ "$1" = "--install-addon" ]; then
-  ADDON_API="https://api.github.com/repos/Najip/OhMyKeymint-webui-addon/releases"
-  ADDON_BASE="https://github.com/Najip/OhMyKeymint-webui-addon/releases/download/"
+  ADDON_API="https://api.github.com/repos/Najip/TeeKa/releases"
+  ADDON_BASE="https://github.com/Najip/TeeKa/releases/download/"
   ADDON_DIR="${RKP_TEST_TMP:-$TMP_DIR}"
   mkdir -p "$ADDON_DIR" 2>/dev/null && chmod 0700 "$ADDON_DIR" 2>/dev/null
-  ADDON_ZIP="$ADDON_DIR/omk_control_install.zip"
+  ADDON_ZIP="$ADDON_DIR/teeka_install.zip"
   addon_get() { dl_get "$1" "$2" "$3"; }
   [ -n "$(dl_tools)" ] || { echo "ADDON_RESULT=nodownloader"; exit 0; }
   rm -f "$ADDON_ZIP" "$ADDON_ZIP.json"
@@ -1785,7 +1804,7 @@ if [ "$1" = "--install-addon" ]; then
   case "$URL" in *[!A-Za-z0-9._/:+%-]*) echo "ADDON_RESULT=badurl"; exit 0 ;; esac
   addon_get "$URL" "$ADDON_ZIP"
   [ -s "$ADDON_ZIP" ] || { rm -f "$ADDON_ZIP"; [ -n "$DL_ERR" ] && echo "ADDON_DETAIL=$DL_ERR"; echo "ADDON_RESULT=nodownload"; exit 0; }
-  if ! unzip -p "$ADDON_ZIP" module.prop 2>/dev/null | tr -d '\r' | grep -q '^id=omk_control$'; then
+  if ! unzip -p "$ADDON_ZIP" module.prop 2>/dev/null | tr -d '\r' | grep -q '^id=teeka$'; then
     rm -f "$ADDON_ZIP"; echo "ADDON_RESULT=badzip"; exit 0
   fi
   MGR=""

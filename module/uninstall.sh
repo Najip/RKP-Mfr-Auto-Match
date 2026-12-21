@@ -20,5 +20,5 @@ done
 rkp_remove_all
 rm -f /dev/.rkp_mfr_auto_boot_dbg /dev/.rkp_mfr_auto_idle_idx \
       /data/local/tmp/rkp_mfr_auto_update.zip /data/local/tmp/rkp_mfr_auto_update.zip.part \
-      /data/local/tmp/omk_control_install.zip /data/local/tmp/omk_control_install.zip.json
+      /data/local/tmp/teeka_install.zip /data/local/tmp/teeka_install.zip.json
 exit 0

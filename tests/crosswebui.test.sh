@@ -38,7 +38,7 @@ echo "  mCurrentFocus=Window{1a2b u0 me.weishu.kernelsu/.ui.webui.WebUIActivity}
 check "bad id refused" "$(sh $C open 'a;b' RKP)" "FAILED bad id"
 : > "$T/adb/modules/rkp_mfr_auto/disable"; nocheck "disabled: nothing to open" "$(sh $C probe rkp_mfr_auto "$T/adb/rkp.note" rkp_mfr_auto)" "OPEN="; rm "$T/adb/modules/rkp_mfr_auto/disable"
 # the addon while linked to the OMK card: its own folder has webui/, the OMK card has the webroot
-mkdir -p "$T/adb/modules/omk_control/webui" "$T/adb/modules/oh_my_keymint/webroot"; printf 'version=v0.2.0\n' > "$T/adb/modules/omk_control/module.prop"; : > "$T/adb/modules/oh_my_keymint/webroot/index.html"
-o=$(sh $C probe omk_control "$T/none" omk_control oh_my_keymint); check "linked: open the OMK card" "$o" "OPEN=oh_my_keymint"; check "linked: version" "$o" "VER=v0.2.0"
+mkdir -p "$T/adb/modules/teeka/webroot"; printf 'version=v0.2.0\n' > "$T/adb/modules/teeka/module.prop"; : > "$T/adb/modules/teeka/webroot/index.html"
+o=$(sh $C probe teeka "$T/none" teeka); check "linked: open the TeeKa card" "$o" "OPEN=teeka"; check "linked: version" "$o" "VER=v0.2.0"
 rm -rf "$T"
 [ $fail = 0 ] && echo "crosswebui ok" || { echo "crosswebui FAILED"; exit 1; }

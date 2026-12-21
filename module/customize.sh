@@ -24,7 +24,7 @@ fi
 rm -f "$RKP_STATE/update.note" "$RKP_STATE/update_cache.json" \
       /dev/.rkp_mfr_auto_boot_dbg /dev/.rkp_mfr_auto_idle_idx \
       /data/local/tmp/rkp_mfr_auto_update.zip /data/local/tmp/rkp_mfr_auto_update.zip.part \
-      /data/local/tmp/omk_control_install.zip /data/local/tmp/omk_control_install.zip.json 2>/dev/null
+      /data/local/tmp/teeka_install.zip /data/local/tmp/teeka_install.zip.json 2>/dev/null
 
 # Run a module script with the KernelSU BusyBox when it is available, so
 # install-time and boot-time behaviour match across root managers.
@@ -245,15 +245,10 @@ esac
 has_module() {
   { [ -f "/data/adb/modules/$1/module.prop" ] && [ ! -f "/data/adb/modules/$1/remove" ]; } || [ -f "/data/adb/modules_update/$1/module.prop" ]
 }
-if has_module oh_my_keymint; then
-  ui_print "- 🟢 Oh My Keymint is installed"
+if has_module teeka; then
+  ui_print "- 🟢 TeeKa is installed (keystore engine with built-in WebUI)"
 else
-  ui_print "- 🟡 Optional: the original Oh My Keymint by qwq233 (James Clef): https://github.com/qwq233/OhMyKeymint/releases/latest"
-fi
-if has_module omk_control; then
-  ui_print "- 🟢 OhMyKeymint-webui-addon is installed (WebUI for Oh My Keymint)"
-else
-  ui_print "- 🟡 Optional: OhMyKeymint-webui-addon, a WebUI for Oh My Keymint: https://github.com/Najip/OhMyKeymint-webui-addon/releases/latest"
+  ui_print "- 🟡 Optional: TeeKa, a keystore engine with a built-in WebUI: https://github.com/Najip/TeeKa/releases/latest"
 fi
 
 if [ -n "$KB" ]; then
