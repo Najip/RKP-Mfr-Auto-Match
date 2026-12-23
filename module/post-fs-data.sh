@@ -1866,6 +1866,18 @@ addon_zip_url() {
 # (that repository only), or its newest pre-release while there is no full release yet, never a canary build. Check
 # that the zip is that module, then run the manager's own installer. Nothing is changed if any step fails.
 # Prints ADDON_RESULT=ok|<reason>.
+# With "fetch" it stops before the installer and keeps the checked zip at $TAKEOVER_ZIP for --takeover (below). That zip
+# must be a TeeKa that takes over from OhMyKeymint (its import_omk.sh), or ADDON_RESULT=notakeover.
+TAKEOVER_ZIP="$RKP_TMP/teeka_takeover.zip"
+
+# The root manager's own installer, as a command that takes a zip, in $MGR (empty: none found).
+find_manager() {
+  MGR="$RKP_TEST_MANAGER"; [ -n "$MGR" ] && return
+  for k in /data/adb/ksud /data/adb/ksu/bin/ksud; do [ -x "$k" ] && { MGR="$k module install"; return; }; done
+  for a in /data/adb/apd /data/adb/ap/bin/apd; do [ -x "$a" ] && { MGR="$a module install"; return; }; done
+  command -v magisk >/dev/null 2>&1 && MGR="magisk --install-module"
+}
+
 if [ "$1" = "--install-addon" ]; then
   ADDON_API="https://api.github.com/repos/Najip/TeeKa/releases"
   ADDON_BASE="https://github.com/Najip/TeeKa/releases/download/"
@@ -1894,13 +1906,57 @@ if [ "$1" = "--install-addon" ]; then
   if ! unzip -p "$ADDON_ZIP" module.prop 2>/dev/null | tr -d '\r' | grep -q '^id=teeka$'; then
     rm -f "$ADDON_ZIP"; echo "ADDON_RESULT=badzip"; exit 0
   fi
-  MGR=""
-  for k in /data/adb/ksud /data/adb/ksu/bin/ksud; do [ -x "$k" ] && { MGR="$k module install"; break; }; done
-  if [ -z "$MGR" ]; then for a in /data/adb/apd /data/adb/ap/bin/apd; do [ -x "$a" ] && { MGR="$a module install"; break; }; done; fi
-  if [ -z "$MGR" ] && command -v magisk >/dev/null 2>&1; then MGR="magisk --install-module"; fi
+  find_manager
   [ -n "$MGR" ] || { rm -f "$ADDON_ZIP"; echo "ADDON_RESULT=nomanager"; exit 0; }
+  if [ "$2" = fetch ]; then
+    unzip -l "$ADDON_ZIP" 2>/dev/null | grep -q ' import_omk\.sh$' || { rm -f "$ADDON_ZIP"; echo "ADDON_RESULT=notakeover"; exit 0; }
+    mv -f "$ADDON_ZIP" "$TAKEOVER_ZIP" && echo "ADDON_RESULT=ok" || echo "ADDON_RESULT=failed"
+    exit 0
+  fi
   if $MGR "$ADDON_ZIP" >/dev/null 2>&1; then echo "ADDON_RESULT=ok"; else echo "ADDON_RESULT=failed"; fi
   rm -f "$ADDON_ZIP"
+  exit 0
+fi
+
+# --takeover <pid>: the switch from OhMyKeymint to TeeKa that the installer offered (customize.sh). It waits for that
+# installer (its pid) to end, because two installs at once get in each other's way. TeeKa refuses to go in while OMK is
+# switched on, so OMK is switched off first (never removed) and on again when TeeKa did not go in. TeeKa then takes over
+# at the restart. The result is in $RKP_LOGS/takeover.log and in a notification.
+if [ "$1" = "--takeover" ]; then
+  OMK_OFF="${RKP_TEST_ADB:-/data/adb}/modules/oh_my_keymint/disable"
+  tell() {  # as shell (uid 2000): Android drops a notification from root without an error
+    for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+      [ -x "$b" ] && { "$b" setuidgid 2000 cmd notification post -t "$1" rkp_teeka "$2" >/dev/null 2>&1; return; }
+    done
+  }
+  {
+    date '+%Y-%m-%d %H:%M:%S'
+    n=0; while [ -n "$2" ] && kill -0 "$2" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 1; n=$((n + 1)); done
+    sleep "${RKP_TEST_DELAY:-3}"
+    find_manager
+    if [ -s "$TAKEOVER_ZIP" ] && [ -n "$MGR" ] && : > "$OMK_OFF"; then
+      if $MGR "$TAKEOVER_ZIP"; then
+        echo "TAKEOVER=ok"; tell "TeeKa is ready" "Restart the phone once: TeeKa then takes over from OhMyKeymint."
+      else
+        rm -f "$OMK_OFF"
+        echo "TAKEOVER=failed"; tell "TeeKa was not installed" "OhMyKeymint stays on, nothing changed."
+      fi
+    else
+      echo "TAKEOVER=nothing"; tell "TeeKa was not installed" "OhMyKeymint stays on, nothing changed."
+    fi
+    rm -f "$TAKEOVER_ZIP"
+  } > "$RKP_LOGS/takeover.log" 2>&1
+  exit 0
+fi
+
+# --omk-keys: prints OMK_KEYS=ok when TeeKa can bring OhMyKeymint's app keys over: the OMK addon is there (TeeKa's
+# importer needs it), and OMK's two secrets and its key database can be read. Nothing of them is printed.
+if [ "$1" = "--omk-keys" ]; then
+  OK_ADB="${RKP_TEST_ADB:-/data/adb}"; OK_OMK="${RKP_TEST_OMK:-/data/misc/keystore/omk}"
+  if [ -d "$OK_ADB/omk_control" ] && [ ! -e "$OK_ADB/omk_control/reset_done" ] && [ -s "$OK_OMK/data/keymaster.db" ] &&
+     [ "$(grep -cE '^[[:space:]]*(root_kek_seed|kak_seed)[[:space:]]*=[[:space:]]*.[0-9A-Fa-f]{64}[^0-9A-Fa-f]' "$OK_OMK/config.toml" 2>/dev/null)" = 2 ]; then
+    echo "OMK_KEYS=ok"
+  else echo "OMK_KEYS=no"; fi
   exit 0
 fi
 

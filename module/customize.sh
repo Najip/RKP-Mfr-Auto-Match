@@ -255,6 +255,61 @@ esac
 has_module() {
   { [ -f "/data/adb/modules/$1/module.prop" ] && [ ! -f "/data/adb/modules/$1/remove" ]; } || [ -f "/data/adb/modules_update/$1/module.prop" ]
 }
+
+# RKP does nothing beside the original OhMyKeymint, so it offers the way on: TeeKa, which takes over from OMK with the app
+# list and the app keys. With no key pressed it goes ahead, so this is only asked
+#   - when TeeKa can bring the app keys along (--omk-keys), or apps would lose their logins,
+#   - in the root manager's install screen. An update started in the WebUI (--self-update, also of an older version)
+#     shows no screen: nobody could say no there.
+# OMK is only switched off, and only once TeeKa was downloaded and checked. See --takeover in post-fs-data.sh.
+SWITCH_WAIT=15
+TAKEOVER=0
+wait_key() {  # one volume key within SWITCH_WAIT seconds: KEY=up, down or none
+  KEY=none; _kf="$RKP_TMP/key.$$"; : > "$_kf"
+  getevent -ql > "$_kf" 2>/dev/null &
+  _kp=$!; _i=$SWITCH_WAIT
+  while [ "$_i" -gt 0 ]; do
+    case $((_i % 5)) in 0) ui_print "     $_i ..." ;; esac
+    sleep 1; _i=$((_i - 1))
+    case "$(grep -m1 -E 'KEY_VOLUME(UP|DOWN) +DOWN' "$_kf" 2>/dev/null)" in
+      *VOLUMEUP*) KEY=up; break ;;
+      *VOLUMEDOWN*) KEY=down; break ;;
+    esac
+  done
+  kill "$_kp" 2>/dev/null; wait "$_kp" 2>/dev/null; rm -f "$_kf"
+}
+if [ "$OMK_ORIGINAL" = "1" ] && ! has_module teeka && command -v getevent >/dev/null 2>&1 &&
+   [ -z "$(grep -al -e '--self-updat[e]' /proc/[0-9]*/cmdline 2>/dev/null)" ] &&
+   call_script "$MODPATH/post-fs-data.sh" --omk-keys 2>/dev/null | grep -q '^OMK_KEYS=ok'; then
+  ui_print " "
+  ui_print "*********************************************************"
+  ui_print " Switch from OhMyKeymint to TeeKa?"
+  ui_print " Your app list and app keys come along, so apps stay"
+  ui_print " logged in. OhMyKeymint is switched off, not removed."
+  ui_print " "
+  ui_print " [+] Volume UP   = no, keep OhMyKeymint"
+  ui_print " [-] Volume DOWN = yes"
+  ui_print " (no key in $SWITCH_WAIT seconds = yes)"
+  wait_key
+  if [ "$KEY" = up ]; then
+    ui_print " - Keeping OhMyKeymint"
+  else
+    ui_print " - Downloading TeeKa..."
+    _got=$(call_script "$MODPATH/post-fs-data.sh" --install-addon fetch 2>/dev/null | sed -n 's/^ADDON_RESULT=//p')
+    if [ "$_got" = ok ]; then
+      TAKEOVER=1
+      ui_print " - TeeKa is downloaded and goes in right after this"
+      ui_print " - Wait for the notification \"TeeKa is ready\","
+      ui_print "   then restart the phone once"
+    else
+      ui_print " ! TeeKa could not be downloaded (${_got:-no answer})."
+      ui_print " ! OhMyKeymint stays on, nothing changed."
+    fi
+  fi
+  ui_print "*********************************************************"
+  ui_print " "
+fi
+
 if has_module teeka; then
   ui_print "- 🟢 TeeKa is installed (keystore engine with built-in WebUI)"
 else
@@ -311,5 +366,16 @@ else
     ui_print "- Reboot required, a Zygisk setting was changed"
   else
     ui_print "- Reboot required to load updated Zygisk library"
+  fi
+fi
+
+# TeeKa goes in once this installer has ended. A copy of the script runs, because the staged one moves meanwhile.
+if [ "$TAKEOVER" = "1" ]; then
+  mkdir -p "$RKP_TMP/takeover" && cp "$MODPATH/post-fs-data.sh" "$MODPATH/paths.sh" "$RKP_TMP/takeover/"
+  _sh=sh; [ -x /data/adb/ksu/bin/busybox ] && _sh="/data/adb/ksu/bin/busybox sh"
+  if command -v setsid >/dev/null 2>&1; then
+    setsid $_sh "$RKP_TMP/takeover/post-fs-data.sh" --takeover $$ </dev/null >/dev/null 2>&1 &
+  else
+    nohup $_sh "$RKP_TMP/takeover/post-fs-data.sh" --takeover $$ </dev/null >/dev/null 2>&1 &
   fi
 fi
