@@ -103,6 +103,11 @@ Easiest first. Details in [docs/roadmap.md](docs/roadmap.md).
 - [ ] Zygisk Next (ZN) API mode
 - [ ] Keep up with detector changes
 
+## Community
+
+- News and releases: [Najip Akar Community](https://t.me/najipakar), the Telegram channel
+- Questions and help: [Najip Akar Chats](https://t.me/najipakar_chat), the Telegram chat
+
 ## Credits
 
 - [dlagia](https://github.com/dlagia): original idea and RKP manufacturer fix script ([`archive/fix-rkp.sh`](archive/fix-rkp.sh)). This module grew from it.

@@ -103,6 +103,11 @@
 - [ ] Zygisk Next（ZN）API 模式
 - [ ] 跟进检测器变化
 
+## 社区
+
+- 新闻与发布：[Najip Akar Community](https://t.me/najipakar)（Telegram 频道）
+- 提问与帮助：[Najip Akar Chats](https://t.me/najipakar_chat)（Telegram 群组）
+
 ## 致谢
 
 - [dlagia](https://github.com/dlagia)：最初的想法与 RKP 厂商修复脚本（[`archive/fix-rkp.sh`](archive/fix-rkp.sh)），本模块由此发展而来。

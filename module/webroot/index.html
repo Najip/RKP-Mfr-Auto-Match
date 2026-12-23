@@ -1351,10 +1351,12 @@
 
       <div class="card">
         <div class="card-title" data-i18n="settings.linksCard">Links</div>
-        <div class="setting-desc" style="margin-bottom:10px;" data-i18n="settings.links.desc">Open the project source, the troubleshooting guide or the author profile in your browser.</div>
+        <div class="setting-desc" style="margin-bottom:10px;" data-i18n="settings.links.desc">Open the project source, the troubleshooting guide, the author profile, or the Telegram channel and chat.</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button type="button" class="btn-chip primary" id="openRepoBtn" data-i18n="btn.repo">GitHub Repository</button>
           <button type="button" class="btn-chip" id="openUserBtn" data-i18n="btn.profile">GitHub Profile (@Najip)</button>
+          <button type="button" class="btn-chip" id="openTgChannelBtn" data-i18n="btn.tgChannel">Telegram Channel</button>
+          <button type="button" class="btn-chip" id="openTgChatBtn" data-i18n="btn.tgChat">Telegram Chat</button>
           <button type="button" class="btn-chip" id="openDocsBtn" data-i18n="err.docs">Troubleshooting</button>
         </div>
       </div>
@@ -1496,6 +1498,9 @@
   var DEBUG_LOG_PATH = RKP_LOGS + "/log";
   var REPO_URL = "https://github.com/Najip/RKP-Mfr-Auto-Match";
   var USER_URL = "https://github.com/Najip";
+  // the author's Telegram: news in the channel, questions in the chat (Settings > Links)
+  var TG_CHANNEL_URL = "https://t.me/najipakar";
+  var TG_CHAT_URL = "https://t.me/najipakar_chat";
   var THEME_KEY = "rkp_mfr_auto_theme";
   var LANG_KEY = "rkp_mfr_auto_lang";
 
@@ -1555,6 +1560,8 @@
       "report.disabledHint": "Turn on Debug log and reboot to enable Report Issue.",
       "btn.repo": "GitHub Repository",
       "btn.profile": "GitHub Profile (@Najip)",
+      "btn.tgChannel": "Telegram Channel",
+      "btn.tgChat": "Telegram Chat",
       "reboot.title": "Waiting for reboot",
       "reboot.desc": "You changed a setting that requires a reboot to take effect.",
       "reboot.now": "Reboot",
@@ -1967,7 +1974,7 @@
       "theme.dark": "Dark",
       "theme.amoled": "AMOLED",
       "settings.linksCard": "Links",
-      "settings.links.desc": "Open the project source, the troubleshooting guide or the author profile in your browser.",
+      "settings.links.desc": "Open the project source, the troubleshooting guide, the author profile, or the Telegram channel and chat.",
       "nav.home": "Home",
       "nav.apps": "Apps",
       "nav.settings": "Settings",
@@ -2070,6 +2077,8 @@
       "report.disabledHint": "开启调试日志并重启后即可使用反馈问题。",
       "btn.repo": "GitHub 仓库",
       "btn.profile": "GitHub 主页（@Najip）",
+      "btn.tgChannel": "Telegram 频道",
+      "btn.tgChat": "Telegram 群组",
       "reboot.title": "等待重启",
       "reboot.desc": "你修改了需要重启才能生效的设置。",
       "reboot.now": "重启",
@@ -2482,7 +2491,7 @@
       "theme.dark": "深色",
       "theme.amoled": "AMOLED",
       "settings.linksCard": "链接",
-      "settings.links.desc": "在浏览器中打开项目源码、故障排查指南或作者主页。",
+      "settings.links.desc": "打开项目源码、故障排查指南、作者主页，或 Telegram 频道和群组。",
       "nav.home": "首页",
       "nav.apps": "应用",
       "nav.settings": "设置",
@@ -4670,6 +4679,8 @@
 
   document.getElementById("openRepoBtn").addEventListener("click", function () { openExternalUrl(REPO_URL); });
   document.getElementById("openUserBtn").addEventListener("click", function () { openExternalUrl(USER_URL); });
+  document.getElementById("openTgChannelBtn").addEventListener("click", function () { openExternalUrl(TG_CHANNEL_URL); });
+  document.getElementById("openTgChatBtn").addEventListener("click", function () { openExternalUrl(TG_CHAT_URL); });
   document.getElementById("openDocsBtn").addEventListener("click", function () { openExternalUrl(helpUrl("")); });
   document.getElementById("toast").addEventListener("click", function () { if (toastCode) openExternalUrl(helpUrl(toastCode)); });
   document.getElementById("updHelpBtn").addEventListener("click", function () { openExternalUrl(helpUrl(this.getAttribute("data-code") || "")); });
