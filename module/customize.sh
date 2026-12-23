@@ -262,15 +262,16 @@ has_module() {
 #   - in the root manager's install screen. An update started in the WebUI (--self-update, also of an older version)
 #     shows no screen: nobody could say no there.
 # OMK is only switched off, and only once TeeKa was downloaded and checked. See --takeover in post-fs-data.sh.
-SWITCH_WAIT=15
+SWITCH_WAIT=15   # half seconds: 7.5 seconds
 TAKEOVER=0
-wait_key() {  # one volume key within SWITCH_WAIT seconds: KEY=up, down or none
+wait_key() {  # one volume key within SWITCH_WAIT half seconds: KEY=up, down or none
   KEY=none; _kf="$RKP_TMP/key.$$"; : > "$_kf"
   getevent -ql > "$_kf" 2>/dev/null &
   _kp=$!; _i=$SWITCH_WAIT
   while [ "$_i" -gt 0 ]; do
-    case $((_i % 5)) in 0) ui_print "     $_i ..." ;; esac
-    sleep 1; _i=$((_i - 1))
+    case "$_i" in 15) ui_print "     7.5 ..." ;; 10) ui_print "     5 ..." ;; 5) ui_print "     2.5 ..." ;; esac
+    sleep 0.5 2>/dev/null || sleep 1     # a sleep without fractions waits longer, never shorter
+    _i=$((_i - 1))
     case "$(grep -m1 -E 'KEY_VOLUME(UP|DOWN) +DOWN' "$_kf" 2>/dev/null)" in
       *VOLUMEUP*) KEY=up; break ;;
       *VOLUMEDOWN*) KEY=down; break ;;
@@ -293,7 +294,7 @@ if [ "$OMK_ORIGINAL" = "1" ] && ! has_module teeka && command -v getevent >/dev/
   ui_print " "
   ui_print " [+] Volume UP   = no, keep OhMyKeymint"
   ui_print " [-] Volume DOWN = yes"
-  ui_print " (no key in $SWITCH_WAIT seconds = yes)"
+  ui_print " (no key in 7.5 seconds = yes)"
   wait_key
   if [ "$KEY" = up ]; then
     ui_print " - Keeping OhMyKeymint, nothing changed"

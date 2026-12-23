@@ -27,6 +27,6 @@
 
 **不再与 qwq233 的原版 Oh My Keymint 搭配。** 当它是当前启用的密钥库模块时，不会应用任何设置：安装程序、模块卡片和首页都会说明（RKP-10）。它的分支版本依然可用：它们使用相同的模块 ID 和密钥库位置，通过 `module.prop` 中的名称、作者和更新地址来区分。WebUI 会显示分支作者以便你分辨安装的是哪一个。密钥库模块的 Canary 构建（版本以 `-Canary` 结尾，例如每日重新构建上游最新提交的版本）会显示上游作者，因为其代码来自上游。
 
-**从原版切换到 TeeKa。** 当原版 Oh My Keymint 处于启用状态且已安装 OMK WebUI 插件时，在 root 管理器中安装或更新 RKP 会询问是否切换：音量上键保留 Oh My Keymint，音量下键切换，**15 秒内没有按键也会切换**。会先下载并检查 TeeKa，然后关闭（不删除）Oh My Keymint，再安装 TeeKa，并带上你的应用列表、密钥库（keybox）和应用密钥，因此应用会保持登录。请等待通知“TeeKa is ready”，然后重启一次手机。如果任何一步失败，或者手机在中途重启，Oh My Keymint 都会保持启用（中途重启后会再尝试一次）；日志位于 `/data/adb/rkp_mfr_auto/logs/takeover.log`。如果应用密钥无法带过去，或者是从 WebUI 更新，则不会询问。如需恢复，请移除 TeeKa，重新启用 Oh My Keymint 并重启；此后应用在 TeeKa 中保存的密钥不会带回。
+**从原版切换到 TeeKa。** 当原版 Oh My Keymint 处于启用状态且已安装 OMK WebUI 插件时，在 root 管理器中安装或更新 RKP 会询问是否切换：音量上键保留 Oh My Keymint，音量下键切换，**7.5 秒内没有按键也会切换**。会先下载并检查 TeeKa，然后关闭（不删除）Oh My Keymint，再安装 TeeKa，并带上你的应用列表、密钥库（keybox）和应用密钥，因此应用会保持登录。请等待通知“TeeKa is ready”，然后重启一次手机。如果任何一步失败，或者手机在中途重启，Oh My Keymint 都会保持启用（中途重启后会再尝试一次）；日志位于 `/data/adb/rkp_mfr_auto/logs/takeover.log`。如果应用密钥无法带过去，或者是从 WebUI 更新，则不会询问。如需恢复，请移除 TeeKa，重新启用 Oh My Keymint 并重启；此后应用在 TeeKa 中保存的密钥不会带回。
 
 同一时间只应保留一个密钥库模块：它们挂接同一个 keystore 路径，安装第二个通常会禁用或破坏第一个。

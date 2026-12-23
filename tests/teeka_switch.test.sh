@@ -72,9 +72,8 @@ chk "restart: but only once" '[ ! -e "$OFF" ] && [ ! -e "$T/installed" ] && [ ! 
 chk "restart: service.sh does it" 'grep -q "teeka_takeover.zip.*--takeover resume" module/service.sh'
 
 # --- the question, cut out of customize.sh with everything around it replaced
-sed -n '/^SWITCH_WAIT=15$/,/^if has_module teeka; then$/p' module/customize.sh | sed '$d' | sed "s/^SWITCH_WAIT=15$/SWITCH_WAIT=2/; s#/proc/#$T/proc/#" > "$T/ask.sh"
-chk "ask: every line fits the install screen (44 characters)" '! sed -n "/^SWITCH_WAIT=15$/,/^if has_module teeka; then$/p" module/customize.sh | grep -qE "ui_print \"[^\"]{45,}\""'
-chk "ask: 15 seconds" 'grep -qx "SWITCH_WAIT=15" module/customize.sh'
+sed -n '/^SWITCH_WAIT=15 /,/^if has_module teeka; then$/p' module/customize.sh | sed '$d' | sed "s/^SWITCH_WAIT=15 .*/SWITCH_WAIT=${WAIT:-3}/; s#/proc/#$T/proc/#" > "$T/ask.sh"
+chk "ask: every line fits the install screen (44 characters)" '! sed -n "/^SWITCH_WAIT=15 /,/^if has_module teeka; then$/p" module/customize.sh | grep -qE "ui_print \"[^\"]{45,}\""'
 ask() {  # ask <key line or ""> <OMK_KEYS> <fetch result> [cmdline of another process]
   rm -rf "$T/proc"; mkdir -p "$T/proc/7"; printf '%s' "$4" > "$T/proc/7/cmdline"
   printf '#!/bin/sh\nprintf "%%s\\n" "%s"; exec sleep 9\n' "$1" > "$T/bin/getevent"; chmod +x "$T/bin/getevent"
@@ -86,6 +85,11 @@ ask() {  # ask <key line or ""> <OMK_KEYS> <fetch result> [cmdline of another pr
 asked() { printf '%s\n' "$out" | grep -q 'Switch from OhMyKeymint'; }
 res() { printf '%s\n' "$out" | sed -n 's/^TAKEOVER=//p'; }
 ask "" ok ok; chk "ask: no key goes ahead" 'asked && [ "$(res)" = 1 ]'
+# wall time is measured under sh/bash (date +%s%N); busybox's date has no %N, so there it only checks the countdown
+cp "$T/ask.sh" "$T/ask3.sh"; sed -i 's/^SWITCH_WAIT=.*/SWITCH_WAIT=15/' "$T/ask.sh"
+s=$(date +%s%N 2>/dev/null); ask "" ok ok; e=$(date +%s%N 2>/dev/null); mv "$T/ask3.sh" "$T/ask.sh"
+case "$s$e" in *[!0-9]*|'') ms=skip ;; *) ms=$(( (e - s) / 1000000 )) ;; esac
+chk "ask: 7.5 seconds (${ms} ms)" '{ [ "$ms" = skip ] || { [ "$ms" -ge 7300 ] && [ "$ms" -lt 9500 ]; }; } && printf "%s\n" "$out" | grep -q "no key in 7.5 seconds" && [ "$(printf "%s\n" "$out" | grep -cE "^     (7.5|5|2.5) [.]{3}$")" = 3 ]'
 ask "EV_KEY KEY_VOLUMEDOWN DOWN" ok ok; chk "ask: Volume DOWN goes ahead" 'asked && [ "$(res)" = 1 ]'
 ask "EV_KEY       KEY_VOLUMEUP         DOWN" ok ok; chk "ask: Volume UP keeps OMK" 'asked && [ "$(res)" = 0 ]'
 ask "" ok noapi; chk "ask: a failed download changes nothing" 'asked && [ "$(res)" = 0 ] && printf "%s\n" "$out" | grep -q "nothing changed"'
