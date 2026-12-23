@@ -389,6 +389,18 @@
       overflow-wrap: anywhere;
     }
 
+    /* A file path is too long to share a line with its label. */
+    .kv-row.stack {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+
+    .kv-row.stack .kv-val {
+      font-size: 12px;
+      text-align: left;
+    }
+
     .pill {
       display: inline-block;
       font-size: 11px;
@@ -936,7 +948,7 @@
           <span class="kv-key" data-i18n="kv.keystoreModule">Keystore module</span>
           <span class="kv-val" id="ksModuleVal">-</span>
         </div>
-        <div class="kv-row">
+        <div class="kv-row stack">
           <span class="kv-key" data-i18n="kv.path">Path</span>
           <span class="kv-val" id="kbPath">-</span>
         </div>
@@ -3065,7 +3077,7 @@
       var ksModule = data.KEYSTORE_MODULE || "";
       var attestMfr = data.ATTEST_MFR || "";
 
-      document.getElementById("kbPath").textContent = kbPath || t("common.notFound");
+      document.getElementById("kbPath").innerHTML = escapeHtml(kbPath || t("common.notFound")).replace(/\//g, "/<wbr>");
       document.getElementById("kbMfr").textContent = rkpMfr || t("common.none");
       document.getElementById("attestMfrVal").textContent = attestMfr || t("common.none");
       document.getElementById("ksModuleVal").textContent = ksModule || t("common.none");
