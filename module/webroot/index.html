@@ -284,12 +284,20 @@
     .sb-card .sb-ack { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; font-weight: 600; }
     .sb-card .sb-ack input { width: 20px; height: 20px; accent-color: var(--bad); flex: none; }
     .sb-card .sb-dismiss { margin-top: 10px; }
+    /* the same notice in its other two states: TeeKa could hide StrongBox but does not (yellow), and it does (green) */
+    .sb-card.warn { background: var(--warn-soft); border-color: var(--warn); }
+    .sb-card.warn .sb-title { color: var(--warn); }
+    .sb-card.warn .sb-ack input { accent-color: var(--warn); }
+    .sb-card.ok { background: var(--ok-soft); border-color: var(--ok); }
+    .sb-card.ok .sb-title { color: var(--ok); }
+    .sb-card .sb-act { margin-top: 10px; }
     /* Make from the boot image: its warning, the tick that unlocks it while an object is loaded, and the part it greys */
     .lkm-warn { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; line-height: 1.45; }
     .lkm-ack { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .lkm-ack input { width: 18px; height: 18px; accent-color: var(--warn); flex: none; margin: 0; }
     .lkm-locked { opacity: 0.45; pointer-events: none; user-select: none; }
     .sb-card .btn-chip.danger { border-color: var(--bad); color: var(--bad); }
+    .sb-card.warn .btn-chip.danger { border-color: var(--warn); color: var(--warn); }
     .sb-card .btn-chip.danger:disabled { opacity: 0.45; }
 
     .status-banner {
@@ -899,8 +907,9 @@
       </div>
 
       <div id="sbHome" class="sb-card" style="display:none;" role="alert">
-        <div class="sb-title" data-i18n="sb.title">StrongBox detected on this phone</div>
-        <div class="sb-body" data-i18n="sb.body">Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. That depends on your keystore module and its StrongBox keybox.</div>
+        <div class="sb-title" id="sbHomeTitle" data-i18n="sb.title">StrongBox detected on this phone</div>
+        <div class="sb-body" id="sbHomeBody" data-i18n="sb.body">Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. TeeKa can hide StrongBox from the apps you pick.</div>
+        <button type="button" class="btn-chip primary sb-act" id="sbHomeAct" style="display:none;"></button>
         <label class="sb-ack"><input type="checkbox" id="sbAck" /><span data-i18n="sb.ack">I understand.</span></label>
         <button type="button" class="btn-chip danger sb-dismiss" id="sbDismiss" disabled data-i18n="sb.dismiss">Dismiss</button>
       </div>
@@ -1090,8 +1099,9 @@
     <!-- SETTINGS TAB -->
     <section id="tab-settings" class="tab-panel">
       <div id="sbSettings" class="sb-card" style="display:none;" role="note">
-        <div class="sb-title" data-i18n="sb.title">StrongBox detected on this phone</div>
-        <div class="sb-body" data-i18n="sb.bodySettings">Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. That depends on your keystore module and its StrongBox keybox.</div>
+        <div class="sb-title" id="sbSetTitle" data-i18n="sb.title">StrongBox detected on this phone</div>
+        <div class="sb-body" id="sbSetBody" data-i18n="sb.bodySettings">Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. TeeKa can hide StrongBox from the apps you pick.</div>
+        <button type="button" class="btn-chip primary sb-act" id="sbSetAct" style="display:none;"></button>
       </div>
 
       <div class="card" id="lkmCard">
@@ -1553,8 +1563,18 @@
       "card.keybox": "Keybox Check",
       "card.apps": "Detected Apps",
       "sb.title": "StrongBox detected on this phone",
-      "sb.body": "Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. That depends on your keystore module and its StrongBox keybox.",
-      "sb.bodySettings": "Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. That depends on your keystore module and its StrongBox keybox.",
+      "sb.body": "Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. TeeKa can hide StrongBox from the apps you pick.",
+      "sb.bodySettings": "Your phone has StrongBox. This module only matches the manufacturer to your keybox and can't fix StrongBox: detectors may still show it in red. TeeKa can hide StrongBox from the apps you pick.",
+      "sb.bodyOld": "Your phone has StrongBox, and detectors may show it in red. TeeKa can hide it from the apps you pick, but the TeeKa installed here is too old for that. Update TeeKa.",
+      "sb.off.title": "StrongBox is not hidden",
+      "sb.off.body": "TeeKa can hide StrongBox from the apps you pick, but that is switched off. Switch it on in TeeKa's StrongBox tab.",
+      "sb.noapps.body": "Hide StrongBox is on in TeeKa, but no app is picked yet. Pick the apps in TeeKa's Apps tab.",
+      "sb.wait.body": "TeeKa hides StrongBox after the next reboot.",
+      "sb.other.body": "TeeKa could not hide StrongBox on this phone. Its StrongBox tab says why.",
+      "sb.ok.title": "StrongBox is hidden by TeeKa",
+      "sb.ok.body": "TeeKa hides StrongBox from the {n} app(s) picked in its Apps tab. Other apps see the phone as it is.",
+      "sb.install": "Install TeeKa",
+      "sb.open": "Open TeeKa",
       "sb.ack": "I understand.",
       "sb.dismiss": "Dismiss",
       "rec.title": "Recommended modules",
@@ -2058,8 +2078,18 @@
       "card.keybox": "密钥库检查",
       "card.apps": "检测到的应用",
       "sb.title": "检测到本机支持 StrongBox",
-      "sb.body": "你的手机支持 StrongBox。本模块只让制造商与 keybox 一致，无法修复 StrongBox：检测器仍可能把它显示为红色。这取决于你的密钥库模块及其 StrongBox keybox。",
-      "sb.bodySettings": "你的手机支持 StrongBox。本模块只让制造商与 keybox 一致，无法修复 StrongBox：检测器仍可能把它显示为红色。这取决于你的密钥库模块及其 StrongBox keybox。",
+      "sb.body": "你的手机支持 StrongBox。本模块只让制造商与 keybox 一致，无法修复 StrongBox：检测器仍可能把它显示为红色。TeeKa 可以对你选中的应用隐藏 StrongBox。",
+      "sb.bodySettings": "你的手机支持 StrongBox。本模块只让制造商与 keybox 一致，无法修复 StrongBox：检测器仍可能把它显示为红色。TeeKa 可以对你选中的应用隐藏 StrongBox。",
+      "sb.bodyOld": "你的手机支持 StrongBox，检测器可能把它显示为红色。TeeKa 可以对你选中的应用隐藏它，但当前安装的 TeeKa 版本过旧，请更新 TeeKa。",
+      "sb.off.title": "StrongBox 未被隐藏",
+      "sb.off.body": "TeeKa 可以对你选中的应用隐藏 StrongBox，但该功能已关闭。请在 TeeKa 的 StrongBox 页中开启。",
+      "sb.noapps.body": "TeeKa 的隐藏 StrongBox 已开启，但尚未选择应用。请在 TeeKa 的「应用」页中选择。",
+      "sb.wait.body": "重启后 TeeKa 将隐藏 StrongBox。",
+      "sb.other.body": "TeeKa 无法在本机隐藏 StrongBox，原因见其 StrongBox 页。",
+      "sb.ok.title": "StrongBox 已由 TeeKa 隐藏",
+      "sb.ok.body": "TeeKa 已对其「应用」页中选中的 {n} 个应用隐藏 StrongBox，其他应用看到的仍是手机原本的状态。",
+      "sb.install": "安装 TeeKa",
+      "sb.open": "打开 TeeKa",
       "sb.ack": "我已了解。",
       "sb.dismiss": "关闭提示",
       "rec.title": "推荐模块",
@@ -2567,6 +2597,7 @@
     }
     renderUpdate();
     if (document.getElementById("restartAppsBtn").hasAttribute("data-dyn")) updateRestartAppsBtn();
+    if (sbState) renderStrongbox();
   }
 
   function renderLangPicker() {
@@ -5182,27 +5213,76 @@
     showToast(t("toast.refreshed"));
   });
 
-  // StrongBox: a phone that has it gets a red notice. This module only matches manufacturer props; it does not fix
-  // StrongBox attestation. The Home card stays until "I understand." is ticked and Dismiss is pressed (remembered in a
-  // file); the Settings card is always shown.
+  // StrongBox: a phone that has it gets a notice, on Home until "I understand." is ticked and Dismiss is pressed
+  // (remembered in a file), and always in Settings. This module only matches manufacturer props; it does not fix
+  // StrongBox attestation. TeeKa can hide StrongBox from picked apps, so the notice follows what TeeKa reports
+  // (its webui/strongbox.sh status): red without that, with a button to install or open TeeKa; yellow while TeeKa
+  // has it but it is not in effect; green, and gone from Home, while it is.
   var SB_ACK_FILE = RKP_STATE + "/strongbox_ack";
+  var TEEKA_SB = "/data/adb/modules/teeka/webui/strongbox.sh";
+  var sbState = null;
+  // what the notice says for one reading: null (no StrongBox on this phone), or kind, texts and the button
+  function sbView(o) {
+    if (!o || o.SB !== "1") return null;
+    var apps = parseInt(o.APPS, 10) || 0;
+    if (o.TK === "2") return { kind: "warn", title: "sb.off.title", body: "sb.wait.body" };
+    if (o.TK !== "1") return { kind: "bad", title: "sb.title", body: "sb.body", act: "install" };
+    if (o.HAVE !== "1") return { kind: "bad", title: "sb.title", body: "sb.bodyOld", act: "open" };
+    if (o.ON !== "1") return { kind: "warn", title: "sb.off.title", body: "sb.off.body", act: "open" };
+    if (o.STATE === "restart") return { kind: "warn", title: "sb.off.title", body: "sb.wait.body" };
+    if (o.STATE !== "active") return { kind: "warn", title: "sb.off.title", body: "sb.other.body", act: "open" };
+    if (!apps) return { kind: "warn", title: "sb.off.title", body: "sb.noapps.body", act: "open" };
+    return { kind: "ok", title: "sb.ok.title", body: "sb.ok.body", n: apps };
+  }
+  function renderStrongbox() {
+    var v = sbView(sbState), acked = !!(sbState && sbState.ACK === "1");
+    [["sbHome", "sbHomeTitle", "sbHomeBody", "sbHomeAct"], ["sbSettings", "sbSetTitle", "sbSetBody", "sbSetAct"]].forEach(function (ids, i) {
+      var card = document.getElementById(ids[0]), title = document.getElementById(ids[1]), body = document.getElementById(ids[2]), act = document.getElementById(ids[3]);
+      // Home: not while StrongBox is hidden, and not once dismissed; Settings: always
+      var show = !!v && (i === 1 || (v.kind !== "ok" && !acked));
+      card.style.display = show ? "block" : "none";
+      if (!v) return;
+      card.className = "sb-card" + (v.kind === "bad" ? "" : " " + v.kind);
+      title.setAttribute("data-dyn", "1"); body.setAttribute("data-dyn", "1");
+      title.textContent = t(v.title);
+      body.textContent = t(v.body, { n: v.n });
+      act.style.display = v.act ? "" : "none";
+      act.textContent = v.act ? t(v.act === "install" ? "sb.install" : "sb.open") : "";
+      act.setAttribute("data-act", v.act || "");
+    });
+  }
   function loadStrongbox() {
     var cmd = 'sb=0; case "$(pm has-feature android.hardware.strongbox_keystore 2>/dev/null || cmd package has-feature android.hardware.strongbox_keystore 2>/dev/null)" in *true*) sb=1;; esac; ' +
       '[ "$sb" = 0 ] && ls /vendor/etc/permissions /system/etc/permissions /odm/etc/permissions 2>/dev/null | grep -qi strongbox && sb=1; ' +
-      'ack=0; [ -f "' + SB_ACK_FILE + '" ] && ack=1; echo "SB=$sb ACK=$ack"';
+      'ack=0; [ -f "' + SB_ACK_FILE + '" ] && ack=1; echo "SB=$sb ACK=$ack"; ' +
+      // TeeKa: 1 installed and enabled, 2 installed and waiting for a reboot, 0 otherwise; then what it reports
+      'T=/data/adb/modules/teeka; tk=0; [ -f "$T/module.prop" ] && [ ! -e "$T/disable" ] && [ ! -e "$T/remove" ] && tk=1; ' +
+      '[ "$tk" = 0 ] && [ -f /data/adb/modules_update/teeka/module.prop ] && tk=2; echo "TK=$tk"; ' +
+      'if [ "$sb" = 1 ] && [ "$tk" = 1 ] && [ -f "' + TEEKA_SB + '" ]; then sh "' + TEEKA_SB + '" status 2>/dev/null | grep -E "^(HAVE|ON|STATE|APPS)="; fi; true';
     return ksuExec(cmd).then(function (res) {
-      var has = /SB=1/.test(res.stdout), acked = /ACK=1/.test(res.stdout);
-      document.getElementById("sbSettings").style.display = has ? "block" : "none";
-      document.getElementById("sbHome").style.display = has && !acked ? "block" : "none";
+      var o = {};
+      String(res.stdout || "").split(/\s+/).forEach(function (w) { var k = w.indexOf("="); if (k > 0) o[w.slice(0, k)] = w.slice(k + 1); });
+      sbState = o;
+      renderStrongbox();
     });
   }
+  ["sbHomeAct", "sbSetAct"].forEach(function (id) {
+    document.getElementById(id).addEventListener("click", function () {
+      var act = this.getAttribute("data-act");
+      if (act === "open") { openOmkKeybox(); return; }
+      // the same install as the Recommended modules card on Home, then the notice is read again
+      var b = document.getElementById("recOmkUiInstall");
+      if (act === "install" && b && !b.disabled) { b.click(); setTimeout(loadStrongbox, 4000); }
+    });
+  });
   (function () {
     var box = document.getElementById("sbAck"), btn = document.getElementById("sbDismiss");
     box.addEventListener("change", function () { btn.disabled = !box.checked; });
     btn.addEventListener("click", function () {
       if (!box.checked) return;
       ksuExec('touch "' + SB_ACK_FILE + '"').then(function () {
-        document.getElementById("sbHome").style.display = "none";
+        if (sbState) sbState.ACK = "1";
+        renderStrongbox();
       });
     });
   })();
