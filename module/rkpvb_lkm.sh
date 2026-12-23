@@ -157,6 +157,14 @@ ko_release() { _v=$(ko_get "$1" VERMAGIC); printf '%s' "${_v%% *}"; }
 PROC_MODULES="${RKPVB_TEST_PROC_MODULES:-/proc/modules}"
 PARAMS="${RKPVB_TEST_PARAMS:-/sys/module/$MODNAME/parameters}"
 is_loaded() { grep -q "^$MODNAME " "$PROC_MODULES" 2>/dev/null; }
+# A driver compiled into the kernel (CONFIG_RKP_VB=y) never appears in /proc/modules, so is_loaded() cannot see it.
+# It is there when its parameter directory is, and it is always there: nothing loads or unloads it.
+is_builtin() { [ -d "$PARAMS" ] && [ -w "$PARAMS/bp_addr" ] 2>/dev/null; }
+# Tests drive the built-in path with a stand-in directory instead of the real sysfs.
+RKPVB_BUILTIN="${RKPVB_TEST_BUILTIN:-}"
+in_kernel() { [ -n "$RKPVB_BUILTIN" ] && return 0; is_builtin; }
+# "the patch is in": an object is loaded, or the driver is in the kernel (it is always in, whether or not bp_addr is set)
+active() { is_loaded || in_kernel; }
 ko_sum() { cksum < "$1" 2>/dev/null | awk '{ print $1 "-" $2 }'; }
 boot_id() { cat "${RKPVB_TEST_BOOTID:-/proc/sys/kernel/random/boot_id}" 2>/dev/null; }
 # tests load and unload through a stand-in (RKPVB_TEST_INSMOD), never the real kernel
@@ -234,6 +242,7 @@ resolve_va() {
 # The object to load: your own when there is one, else the one CI built for this KMI. Sets _ko, or prints the
 # state that stops the load and returns 1. Yours must still be built for the running kernel: after a kernel or ROM
 # update it is not loaded until rebuilt, since a stale struct layout could crash the phone.
+# Not used when the driver is built into the kernel: there is nothing to insmod then (cmd_load takes that path).
 pick_ko() {
   if [ -n "$_force_ko" ]; then _ko=$_force_ko; return 0; fi     # reload: the copy of the object that was in
   if [ -f "$CUSTOM_KO" ]; then
@@ -458,7 +467,7 @@ cmd_keep() {
   _last=""; _tries=0; _tz=""; _round=0
   while :; do
     _z=$(pidof zygote64 2>/dev/null); _z=${RKPVB_TEST_ZYGOTE:-${_z%% *}}
-    if [ -f "$MFR_OFF" ] || [ -z "$_z" ] || ! is_loaded || [ ! -e "$PARAMS/mfr" ]; then
+    if [ -f "$MFR_OFF" ] || [ -z "$_z" ] || ! active || [ ! -e "$PARAMS/mfr" ]; then
       _last=""
     elif [ "$(cat "$MFR_HOLD" 2>/dev/null)" = "$_z" ]; then
       :                                          # mfr-test's setting stands until sync (or a new zygote64)
@@ -486,7 +495,7 @@ cmd_keep() {
 # without a second keybox
 cmd_mfr_test() {
   _p=$1; _v=$2
-  is_loaded || { echo "RKPVB_MFR_TEST=not-loaded"; return 1; }
+  active || { echo "RKPVB_MFR_TEST=not-loaded"; return 1; }
   case "$_p" in ''|*[!A-Za-z0-9._]*) echo "RKPVB_MFR_TEST=bad-package"; return 1 ;; esac
   case "$_v" in ''|*[\;,:=]*) echo "RKPVB_MFR_TEST=bad-value"; return 1 ;; esac
   _u=$(awk -v p="$_p" '$1 == p { print $2; exit }' "${RKPVB_TEST_PKGLIST:-/data/system/packages.list}" 2>/dev/null)
@@ -516,6 +525,30 @@ cmd_mfr_test() {
   echo "RKPVB_MFR_TEST_OBJS=$_o"
 }
 
+# Hand a built-in driver its parameters. Order matters: bp_addr is what starts it, and it refuses to start until at
+# least one target (duck_uid, apps, mfr) is set, so every target goes in first and bp_addr last. Each write is checked
+# by reading the file back; a driver that is not there leaves nothing to read and this fails instead of reporting a load.
+write_params() {
+  _wva=$1; _wuid=$2; _wapps=$3; _wdbg=$4; _wmp=$5
+  _wok=1
+  # duck_uid: the driver reads -1 as "no Duck"; a real uid means patch it
+  printf '%s\n' "${_wuid:--1}" > "$PARAMS/duck_uid" 2>/dev/null
+  [ "$(head -n 1 "$PARAMS/duck_uid" 2>/dev/null)" = "${_wuid:--1}" ] || _wok=""
+  # apps: the whole list goes through the parameter file, there is no insmod argument limit here
+  if [ -n "$_wapps" ]; then
+    printf '%s\n' "$_wapps" > "$PARAMS/apps" 2>/dev/null
+    [ "$(head -n 1 "$PARAMS/apps" 2>/dev/null)" = "$_wapps" ] || _wok=""
+  fi
+  printf '%s\n' "$_wdbg" > "$PARAMS/debug" 2>/dev/null
+  # mfr_pending is 0400 (set by a load's arguments only), so Build's manufacturer alone cannot be armed here: the
+  # caller's mfr_conf path still covers it through Zygisk, and mfr stays writable while loaded
+  [ -n "$_wmp" ] && _wok=""
+  # bp_addr last: it is the write that starts the hooks
+  printf '%s\n' "$_wva" > "$PARAMS/bp_addr" 2>/dev/null
+  [ "$(head -n 1 "$PARAMS/bp_addr" 2>/dev/null)" = "$_wva" ] || _wok=""
+  [ -n "$_wok" ]
+}
+
 cmd_load() {
   _dbg=${1:-0}
   if [ -n "$RKPVB_TEST" ] && [ -z "$RKPVB_TEST_INSMOD" ]; then echo "RKPVB_STATE=test-skip"; return 0; fi
@@ -527,6 +560,21 @@ cmd_load() {
   if [ -z "$_anyway" ] && [ -z "$_uid" ] && [ -z "$_apps" ]; then
     _z=$(pidof zygote64 2>/dev/null); _z=${RKPVB_TEST_ZYGOTE:-${_z%% *}}
     if [ -n "$_z" ] && mfr_conf "$_z" >/dev/null; then _mp=1; else echo "RKPVB_STATE=no-duck"; return 1; fi
+  fi
+
+  # Built into the kernel (CONFIG_RKP_VB=y): nothing to insmod. The driver is already there and always will be, so a
+  # load is just its parameters: bp_addr starts it, and the rest says what to patch. No object, no loader, no guard.
+  if in_kernel; then
+    _va=$(resolve_va)
+    if [ -z "$_va" ]; then echo "RKPVB_STATE=no-va"; return 1; fi
+    if [ -n "$RKPVB_TEST_DRYLOAD" ]; then echo "RKPVB_STATE=would-load"; echo "RKPVB_KO=builtin"; return 0; fi
+    if ! write_params "$_va" "$_uid" "$_apps" "$_dbg" "$_mp"; then echo "RKPVB_STATE=load-failed"; return 1; fi
+    echo "RKPVB_STATE=loaded-builtin"
+    echo "RKPVB_UID=${_uid:-none}"
+    echo "RKPVB_VA=$_va"
+    mfr_sync
+    keep_start
+    return 0
   fi
 
   pick_ko || return 1
@@ -570,7 +618,7 @@ cmd_load() {
 # sync: the WebUI runs this after the app list changed. The loaded object swaps its list live (new apps armed at
 # once, removed ones disarmed). An object from before the app list has no apps parameter: it is reloaded instead.
 cmd_sync() {
-  if ! is_loaded; then echo "RKPVB_SYNC=off"; return 0; fi
+  if ! active; then echo "RKPVB_SYNC=off"; return 0; fi
   if [ ! -e "$PARAMS/apps" ]; then
     _st=$(cmd_load 0 | sed -n 's/^RKPVB_STATE=//p' | head -n 1)
     case "$_st" in loaded*) echo "RKPVB_SYNC=reloaded" ;; *) echo "RKPVB_SYNC=failed"; return 1 ;; esac
@@ -607,7 +655,7 @@ cmd_boot() {
     _st=$(cmd_load 0 | sed -n 's/^RKPVB_STATE=//p' | head -n 1)
     _st=${_st:-load-failed}
     case "$_st" in
-      loaded|loaded-insmod)
+      loaded|loaded-insmod|loaded-builtin)
         echo "$_st" > "$BOOTSTATE"; chmod 0600 "$BOOTSTATE" 2>/dev/null
         echo "RKPVB_STATE=$_st"
         sleep "${RKPVB_GUARD_SECS:-15}"
@@ -635,6 +683,15 @@ cmd_unload() {
   if [ -n "$RKPVB_TEST" ] && [ -z "$RKPVB_TEST_INSMOD" ]; then echo "RKPVB_STATE=test-skip"; return 0; fi
   rm -f "$MFR_KMAP" "$MFR_HOLD"           # the Zygisk part takes Build's manufacturer back first
   keep_stop
+  # Built into the kernel: it cannot be removed, but it stops patching once bp_addr is 0, so an unload is that write.
+  if in_kernel; then
+    printf '0\n' > "$PARAMS/bp_addr" 2>/dev/null
+    [ "$(head -n 1 "$PARAMS/bp_addr" 2>/dev/null)" = "0" ] || { echo "RKPVB_STATE=still-loaded"; return 1; }
+    rm -f "$LOADED" "$LOADED_KO"
+    mfr_state off unloaded
+    echo "RKPVB_STATE=unloaded-builtin"
+    return 0
+  fi
   do_rmmod
   if is_loaded; then echo "RKPVB_STATE=still-loaded"; return 1; fi
   rm -f "$LOADED" "$LOADED_KO"
@@ -644,6 +701,12 @@ cmd_unload() {
 
 # hotload: the WebUI's Hot load. A load under the boot guard (see guard_off_later).
 cmd_hotload() {
+  # A built-in driver cannot take the phone down: it is already in and only its parameters are written, so the guard
+  # (which exists to catch an object that crashes the boot) has nothing to protect here.
+  if in_kernel; then
+    cmd_load "${1:-0}"
+    return $?
+  fi
   touch "$GUARD"
   _out=$(cmd_load "${1:-0}"); _rc=$?
   printf '%s\n' "$_out"
@@ -656,14 +719,14 @@ cmd_hotload() {
 # nothing to patch yet (Duck may be installed later). When it is in, load at every boot is turned on: with no Zygisk the
 # object is the module's only working part, and a load just worked, which is the rule for turning that on.
 cmd_probe() {
-  if is_loaded; then
+  if active; then
     echo "RKPVB_PROBE=ok"; echo "RKPVB_PROBE_HOW=loaded"
   else
     _anyway=1
     _st=$(cmd_hotload 0 | sed -n 's/^RKPVB_STATE=//p' | head -n 1)
     _anyway=""
     case "$_st" in
-      loaded|loaded-insmod) echo "RKPVB_PROBE=ok"; echo "RKPVB_PROBE_HOW=hotload" ;;
+      loaded|loaded-insmod|loaded-builtin) echo "RKPVB_PROBE=ok"; echo "RKPVB_PROBE_HOW=hotload" ;;
       *) echo "RKPVB_PROBE=fail"; echo "RKPVB_PROBE_WHY=${_st:-load-failed}"; return 1 ;;
     esac
   fi
@@ -679,7 +742,16 @@ cmd_probe() {
 #   kept-old  the new one would not load: the one that was in stays, or its copy went back in
 #   failed    neither went in: the patch is off (the WebUI shows Hot load again)
 cmd_reload() {
-  if ! is_loaded; then echo "RKPVB_RELOAD=not-loaded"; return 0; fi
+  if ! active; then echo "RKPVB_RELOAD=not-loaded"; return 0; fi
+  # Built into the kernel: there is no object to replace, so an update only re-applies the parameters (the driver is
+  # the update's own code now, and it changed only if the kernel did, which is a reboot, not a reload).
+  if in_kernel; then
+    cmd_sync >/dev/null 2>&1
+    if keep_running; then keep_stop; keep_start; fi
+    printf '%s %s\n' "$(boot_id)" same > "$RELOADSTATE"
+    echo "RKPVB_RELOAD=same"
+    return 0
+  fi
   _force_ko=""; _new=""
   pick_ko >/dev/null 2>&1 && _new=$(ko_sum "$_ko")
   _old=$(cut -d' ' -f1 "$LOADED" 2>/dev/null)
@@ -731,7 +803,13 @@ cmd_status() {
   echo "RKPVB_RELEASE=$(kernel_release)"
   echo "RKPVB_ABI=$(detect_abi)"
   # which object a load uses: yours (and the kernel it was built for), the built-in one, or none
-  if [ -f "$CUSTOM_KO" ]; then
+  if in_kernel; then
+    # compiled into the kernel: no object file at all, and nothing to load or unload (see write_params/cmd_unload)
+    echo "RKPVB_KO="
+    echo "RKPVB_SRC=kernel"
+    echo "RKPVB_BUILTIN=1"
+    [ -r "$PARAMS/bp_addr" ] && echo "RKPVB_BP_ADDR=$(head -n 1 "$PARAMS/bp_addr" 2>/dev/null)"
+  elif [ -f "$CUSTOM_KO" ]; then
     echo "RKPVB_KO=$CUSTOM_KO"
     echo "RKPVB_SRC=custom"
     echo "RKPVB_CUSTOM_FOR=$(ko_release "$CUSTOM_KO")"
@@ -756,7 +834,7 @@ cmd_status() {
   [ -f "$MFR_KMAP" ] && echo "RKPVB_MFR_APPS=$(($(grep -c . "$MFR_KMAP") - 1))"
   # the Mode line on Home: what the last sync did, and whether it still holds (a new zygote64 waits for the keeper)
   _ms=off; _mr=not-loaded; _mn=0; _mz=0
-  if is_loaded; then
+  if active; then
     _mr=not-synced
     [ -f "$MFR_STATE" ] && read -r _ms _mr _mn _mz < "$MFR_STATE"
     if [ "$_ms" = on ]; then
@@ -785,7 +863,7 @@ cmd_status() {
   _apps=$(apps_param); _n=0
   [ -n "$_apps" ] && _n=$(printf '%s' "$_apps" | tr ',' '\n' | grep -c .)
   echo "RKPVB_APPS=$_n"
-  if is_loaded; then
+  if active; then
     echo "RKPVB_STATE=loaded"
     # rewrites Duck got since load (absent on objects older than this counter)
     if [ -r "$PARAMS/patched" ]; then echo "RKPVB_PATCHED=$(cat "$PARAMS/patched" 2>/dev/null)"; fi
@@ -1043,7 +1121,7 @@ case "$1" in
   parts)   echo "RKPVB_SLOT=$(slot)"; list_parts | sed 's/^/RKPVB_PART=/' ;;
   make)    cmd_make "$2" ;;
   mfr-test) cmd_mfr_test "$2" "$3" ;;
-  mfr)     if is_loaded; then mfr_sync; else _z=$(pidof zygote64 2>/dev/null)
+  mfr)     if active; then mfr_sync; else _z=$(pidof zygote64 2>/dev/null)
              mfr_conf "${RKPVB_TEST_ZYGOTE:-${_z%% *}}" | awk '/^#off /{ print "RKPVB_MFR_REASON=" substr($0, 6); next }
                /^#z /{ print "RKPVB_MFR_ZAPPS=" substr($0, 4); next } NR == 1 { print "RKPVB_MFR_CONF=" $0; next }
                { print "RKPVB_MFR_APP=" $0 }'; fi ;;
