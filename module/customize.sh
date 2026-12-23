@@ -282,37 +282,40 @@ if [ "$OMK_ORIGINAL" = "1" ] && ! has_module teeka && command -v getevent >/dev/
    [ -z "$(grep -al -e '--self-updat[e]' /proc/[0-9]*/cmdline 2>/dev/null)" ] &&
    call_script "$MODPATH/post-fs-data.sh" --omk-keys 2>/dev/null | grep -q '^OMK_KEYS=ok'; then
   ui_print " "
-  ui_print "*********************************************************"
+  # at most 44 characters a line: the install screen wraps longer ones
+  ui_print "********************************************"
   ui_print " Switch from OhMyKeymint to TeeKa?"
-  ui_print " Your app list and app keys come along, so apps stay"
-  ui_print " logged in. OhMyKeymint is switched off, not removed."
+  ui_print " RKP cannot work with this OhMyKeymint."
+  ui_print " "
+  ui_print " Your app list, keybox and app keys come"
+  ui_print " along, so your apps stay logged in."
+  ui_print " OhMyKeymint is switched off, not removed."
   ui_print " "
   ui_print " [+] Volume UP   = no, keep OhMyKeymint"
   ui_print " [-] Volume DOWN = yes"
   ui_print " (no key in $SWITCH_WAIT seconds = yes)"
   wait_key
   if [ "$KEY" = up ]; then
-    ui_print " - Keeping OhMyKeymint"
+    ui_print " - Keeping OhMyKeymint, nothing changed"
   else
     ui_print " - Downloading TeeKa..."
     _got=$(call_script "$MODPATH/post-fs-data.sh" --install-addon fetch 2>/dev/null | sed -n 's/^ADDON_RESULT=//p')
     if [ "$_got" = ok ]; then
       TAKEOVER=1
-      ui_print " - TeeKa is downloaded and goes in right after this"
-      ui_print " - Wait for the notification \"TeeKa is ready\","
-      ui_print "   then restart the phone once"
+      ui_print " - Downloaded and checked"
     else
-      ui_print " ! TeeKa could not be downloaded (${_got:-no answer})."
+      ui_print " ! TeeKa could not be downloaded"
+      ui_print "   (${_got:-no answer})."
       ui_print " ! OhMyKeymint stays on, nothing changed."
     fi
   fi
-  ui_print "*********************************************************"
+  ui_print "********************************************"
   ui_print " "
 fi
 
 if has_module teeka; then
   ui_print "- 🟢 TeeKa is installed (keystore engine with built-in WebUI)"
-else
+elif [ "$TAKEOVER" = "0" ]; then
   ui_print "- 🟡 Optional: TeeKa, a keystore engine with a built-in WebUI: https://github.com/Najip/TeeKa/releases/latest"
 fi
 
@@ -356,7 +359,8 @@ if [ "$CAN_HOT_INSTALL" = "1" ]; then
     fi
     ui_print "- Kernel patch is loaded: the update's kernel object goes in without a reboot"
   fi
-  ui_print "- Hot-install complete (WebUI ready immediately, no reboot required)"
+  if [ "$TAKEOVER" = "1" ]; then ui_print "- RKP is installed"
+  else ui_print "- Hot-install complete (WebUI ready immediately, no reboot required)"; fi
 else
   # --mark-reboot touches the flag and refreshes the module description.
   call_script "$TARGET_SCRIPT" --mark-reboot >/dev/null 2>&1 || touch "$REBOOT_FLAG" 2>/dev/null
@@ -378,4 +382,10 @@ if [ "$TAKEOVER" = "1" ]; then
   else
     nohup $_sh "$RKP_TMP/takeover/post-fs-data.sh" --takeover $$ </dev/null >/dev/null 2>&1 &
   fi
+  ui_print " "
+  ui_print "********************************************"
+  ui_print " NOT DONE YET: TeeKa goes in now."
+  ui_print " Wait about 20 seconds for the notification"
+  ui_print " \"TeeKa is ready\", then restart once."
+  ui_print "********************************************"
 fi

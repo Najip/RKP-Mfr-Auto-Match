@@ -21,6 +21,9 @@ sleep 3
 
 run_pfs --scan-cams >/dev/null 2>&1
 
+# The phone restarted before the switch from OhMyKeymint to TeeKa was through (--takeover in post-fs-data.sh).
+[ -s "$RKP_TMP/teeka_takeover.zip" ] && run_pfs --takeover resume >/dev/null 2>&1 &
+
 # Opt-in only: auto-load the Duck-only RKP vb_state kernel object at boot. OFF by
 # default; turn it on by creating the flag (WebUI, or by hand), and only after it
 # has been verified with a manual `rkpvb_lkm.sh load`. zygote must be up for the

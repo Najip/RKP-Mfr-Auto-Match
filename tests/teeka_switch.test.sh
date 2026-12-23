@@ -42,19 +42,38 @@ mkz other import_omk.sh; r=$(pf --install-addon fetch)
 chk "fetch: another module is not used" '[ "$r" = ADDON_RESULT=badzip ] && [ ! -e "$Z" ]'
 
 # --- the switch
-L="$A/rkp_mfr_auto/logs/takeover.log"
+L="$A/rkp_mfr_auto/logs/takeover.log"; R="$A/post-fs-data.d/rkp_takeover.sh"; good
 mkz teeka import_omk.sh; pf --install-addon fetch >/dev/null; pf --takeover 999999
-chk "switch: OMK goes off first, then TeeKa goes in" 'grep -q off-first "$T/installed" && [ -e "$OFF" ] && grep -qx TAKEOVER=ok "$L" && [ ! -e "$Z" ]'
+chk "switch: OMK goes off first, then TeeKa goes in" 'grep -q off-first "$T/installed" && [ -e "$OFF" ] && grep -qx TAKEOVER=ok "$L" && [ ! -e "$Z" ] && [ ! -e "$R" ]'
 rm -f "$OFF" "$T/installed"; echo 1 > "$T/rc"; pf --install-addon fetch >/dev/null; pf --takeover 999999
-chk "switch: TeeKa does not go in, OMK is on again" '[ -e "$T/installed" ] && [ ! -e "$OFF" ] && grep -qx TAKEOVER=failed "$L" && [ ! -e "$Z" ]'
+chk "switch: TeeKa does not go in, OMK is on again" '[ -e "$T/installed" ] && [ ! -e "$OFF" ] && grep -qx TAKEOVER=failed "$L" && [ ! -e "$Z" ] && [ ! -e "$R" ]'
 rm -f "$T/installed" "$T/rc"; pf --takeover 999999
 chk "switch: without a zip OMK stays on" '[ ! -e "$T/installed" ] && [ ! -e "$OFF" ] && grep -qx TAKEOVER=nothing "$L"'
 pf --install-addon fetch >/dev/null; sleep 3 & P=$!; s=$(date +%s); pf --takeover $P; e=$(date +%s)
 chk "switch: waits for the running installer to end" '[ $((e - s)) -ge 2 ] && grep -qx TAKEOVER=ok "$L"'
-rm -f "$OFF"
+rm -f "$T/installed"; pf --install-addon fetch >/dev/null; pf --takeover 999999
+chk "switch: an OMK the user switched off is left alone" '[ -e "$OFF" ] && [ ! -e "$T/installed" ] && grep -qx TAKEOVER=nothing "$L"'
+rm -f "$OFF"; mkdir -p "$A/modules/teeka"; echo id=teeka > "$A/modules/teeka/module.prop"; pf --install-addon fetch >/dev/null; pf --takeover 999999
+chk "switch: not when TeeKa came by another way" '[ ! -e "$OFF" ] && [ ! -e "$T/installed" ] && [ -e "$A/modules/teeka" ]'
+rm -r "$A/modules/teeka"; good; rm "$O/data/keymaster.db"; pf --install-addon fetch >/dev/null; pf --takeover 999999
+chk "switch: not when the keys can no longer be read" '[ ! -e "$OFF" ] && [ ! -e "$T/installed" ]'
+
+# --- the phone restarts in the middle: the installer and everything around it is gone at once
+good; cp "$T/bin/mgr" "$T/mgr.ok"
+printf '#!/bin/sh\nmkdir -p "%s/modules_update/teeka" "%s/modules/teeka"; echo id=teeka > "%s/modules_update/teeka/module.prop"; kill -9 $PPID\n' "$A" "$A" "$A" > "$T/bin/mgr"
+pf --install-addon fetch >/dev/null; pf --takeover 999999 2>/dev/null
+chk "restart: the way back is ready while TeeKa goes in" '[ -e "$OFF" ] && [ -x "$R" ] && [ -s "$Z" ]'
+sh "$R"
+chk "restart: OMK is on again, the half TeeKa is gone" '[ ! -e "$OFF" ] && [ ! -e "$R" ] && [ ! -e "$A/modules/teeka" ] && [ ! -e "$A/modules_update/teeka" ] && [ -d "$A/modules/oh_my_keymint" ]'
+cp "$T/mgr.ok" "$T/bin/mgr"; cp "$Z" "$T/zip.keep"; pf --takeover resume
+chk "restart: the switch is taken up again" '[ -e "$OFF" ] && grep -qx TAKEOVER=ok "$L" && [ ! -e "$Z" ] && [ ! -e "$Z.again" ]'
+rm -f "$OFF" "$T/installed"; cp "$T/zip.keep" "$Z"; : > "$Z.again"; pf --takeover resume
+chk "restart: but only once" '[ ! -e "$OFF" ] && [ ! -e "$T/installed" ] && [ ! -e "$Z" ] && [ ! -e "$Z.again" ]'
+chk "restart: service.sh does it" 'grep -q "teeka_takeover.zip.*--takeover resume" module/service.sh'
 
 # --- the question, cut out of customize.sh with everything around it replaced
 sed -n '/^SWITCH_WAIT=15$/,/^if has_module teeka; then$/p' module/customize.sh | sed '$d' | sed "s/^SWITCH_WAIT=15$/SWITCH_WAIT=2/; s#/proc/#$T/proc/#" > "$T/ask.sh"
+chk "ask: every line fits the install screen (44 characters)" '! sed -n "/^SWITCH_WAIT=15$/,/^if has_module teeka; then$/p" module/customize.sh | grep -qE "ui_print \"[^\"]{45,}\""'
 chk "ask: 15 seconds" 'grep -qx "SWITCH_WAIT=15" module/customize.sh'
 ask() {  # ask <key line or ""> <OMK_KEYS> <fetch result> [cmdline of another process]
   rm -rf "$T/proc"; mkdir -p "$T/proc/7"; printf '%s' "$4" > "$T/proc/7/cmdline"

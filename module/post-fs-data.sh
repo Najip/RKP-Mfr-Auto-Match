@@ -1918,45 +1918,75 @@ if [ "$1" = "--install-addon" ]; then
   exit 0
 fi
 
-# --takeover <pid>: the switch from OhMyKeymint to TeeKa that the installer offered (customize.sh). It waits for that
-# installer (its pid) to end, because two installs at once get in each other's way. TeeKa refuses to go in while OMK is
-# switched on, so OMK is switched off first (never removed) and on again when TeeKa did not go in. TeeKa then takes over
-# at the restart. The result is in $RKP_LOGS/takeover.log and in a notification.
+# True when TeeKa can bring OhMyKeymint's app keys over: the OMK addon is there (TeeKa's importer needs it), and OMK's
+# two secrets and its key database can be read. Nothing of them is printed.
+omk_keys_ok() {
+  _ka="${RKP_TEST_ADB:-/data/adb}"; _ko="${RKP_TEST_OMK:-/data/misc/keystore/omk}"
+  [ -d "$_ka/omk_control" ] && [ ! -e "$_ka/omk_control/reset_done" ] && [ -s "$_ko/data/keymaster.db" ] &&
+    [ "$(grep -cE '^[[:space:]]*(root_kek_seed|kak_seed)[[:space:]]*=[[:space:]]*.[0-9A-Fa-f]{64}[^0-9A-Fa-f]' "$_ko/config.toml" 2>/dev/null)" = 2 ]
+}
+# --omk-keys: prints OMK_KEYS=ok or no, for the question in customize.sh.
+if [ "$1" = "--omk-keys" ]; then
+  if omk_keys_ok; then echo "OMK_KEYS=ok"; else echo "OMK_KEYS=no"; fi
+  exit 0
+fi
+
+# --takeover <pid>|resume: the switch from OhMyKeymint to TeeKa that the installer offered (customize.sh). It waits for
+# that installer (its pid) to end, because two installs at once get in each other's way. TeeKa refuses to go in while
+# OMK is switched on, so OMK is switched off first (never removed) and on again when TeeKa did not go in. TeeKa then
+# takes over at the restart. The result is in $RKP_LOGS/takeover.log and in a notification.
+# A phone that restarts in the middle must not come up without any engine: until TeeKa is in, a script in
+# post-fs-data.d (it runs before the modules do) stands ready to switch OMK on again and drop a half TeeKa. The zip is
+# then still there, and service.sh tries once more with "resume".
 if [ "$1" = "--takeover" ]; then
-  OMK_OFF="${RKP_TEST_ADB:-/data/adb}/modules/oh_my_keymint/disable"
+  TK_ADB="${RKP_TEST_ADB:-/data/adb}"
+  OMK_OFF="$TK_ADB/modules/oh_my_keymint/disable"
+  RESCUE="$TK_ADB/post-fs-data.d/rkp_takeover.sh"
   tell() {  # as shell (uid 2000): Android drops a notification from root without an error
     for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
       [ -x "$b" ] && { "$b" setuidgid 2000 cmd notification post -t "$1" rkp_teeka "$2" >/dev/null 2>&1; return; }
     done
   }
+  write_rescue() {
+    mkdir -p "$TK_ADB/post-fs-data.d" && cat > "$RESCUE" <<RESCUE_EOF && chmod 755 "$RESCUE"
+#!/system/bin/sh
+# Made by RKP-Mfr-Auto-Match, deletes itself. The phone restarted while TeeKa was being installed: OhMyKeymint is
+# switched on again and the unfinished TeeKa goes.
+rm -rf "$TK_ADB/modules_update/teeka" "$TK_ADB/modules/teeka"
+rm -f "$OMK_OFF" "$RESCUE"
+RESCUE_EOF
+  }
+  can_switch() {
+    [ -s "$TAKEOVER_ZIP" ] && [ -n "$MGR" ] && [ -d "${OMK_OFF%/*}" ] && [ ! -e "$OMK_OFF" ] && omk_keys_ok || return 1
+    [ ! -f "$TK_ADB/modules_update/teeka/module.prop" ] || return 1
+    [ ! -f "$TK_ADB/modules/teeka/module.prop" ] || [ -f "$TK_ADB/modules/teeka/remove" ]
+  }
   {
     date '+%Y-%m-%d %H:%M:%S'
-    n=0; while [ -n "$2" ] && kill -0 "$2" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 1; n=$((n + 1)); done
+    if [ "$2" = resume ]; then
+      echo "resumed after a restart"
+      [ -e "$TAKEOVER_ZIP.again" ] && rm -f "$TAKEOVER_ZIP"     # one more try, not one at every start
+      : > "$TAKEOVER_ZIP.again"
+    else
+      rm -f "$TAKEOVER_ZIP.again"
+      n=0; while [ -n "$2" ] && kill -0 "$2" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 1; n=$((n + 1)); done
+    fi
     sleep "${RKP_TEST_DELAY:-3}"
     find_manager
-    if [ -s "$TAKEOVER_ZIP" ] && [ -n "$MGR" ] && : > "$OMK_OFF"; then
+    if can_switch && write_rescue && : > "$OMK_OFF"; then
       if $MGR "$TAKEOVER_ZIP"; then
-        echo "TAKEOVER=ok"; tell "TeeKa is ready" "Restart the phone once: TeeKa then takes over from OhMyKeymint."
+        rm -f "$RESCUE"; sync
+        echo "TAKEOVER=ok"; tell "TeeKa is ready" "Restart the phone once: TeeKa then takes over from OhMyKeymint, with your app list, keybox and app keys."
       else
-        rm -f "$OMK_OFF"
+        rm -rf "$OMK_OFF" "$RESCUE" "$TK_ADB/modules_update/teeka"
         echo "TAKEOVER=failed"; tell "TeeKa was not installed" "OhMyKeymint stays on, nothing changed."
       fi
     else
-      echo "TAKEOVER=nothing"; tell "TeeKa was not installed" "OhMyKeymint stays on, nothing changed."
+      rm -f "$RESCUE"
+      echo "TAKEOVER=nothing"; tell "TeeKa was not installed" "OhMyKeymint stays as it was, nothing changed."
     fi
-    rm -f "$TAKEOVER_ZIP"
+    rm -rf "$TAKEOVER_ZIP" "$TAKEOVER_ZIP.again" "$RKP_TMP/takeover"
   } > "$RKP_LOGS/takeover.log" 2>&1
-  exit 0
-fi
-
-# --omk-keys: prints OMK_KEYS=ok when TeeKa can bring OhMyKeymint's app keys over: the OMK addon is there (TeeKa's
-# importer needs it), and OMK's two secrets and its key database can be read. Nothing of them is printed.
-if [ "$1" = "--omk-keys" ]; then
-  OK_ADB="${RKP_TEST_ADB:-/data/adb}"; OK_OMK="${RKP_TEST_OMK:-/data/misc/keystore/omk}"
-  if [ -d "$OK_ADB/omk_control" ] && [ ! -e "$OK_ADB/omk_control/reset_done" ] && [ -s "$OK_OMK/data/keymaster.db" ] &&
-     [ "$(grep -cE '^[[:space:]]*(root_kek_seed|kak_seed)[[:space:]]*=[[:space:]]*.[0-9A-Fa-f]{64}[^0-9A-Fa-f]' "$OK_OMK/config.toml" 2>/dev/null)" = 2 ]; then
-    echo "OMK_KEYS=ok"
-  else echo "OMK_KEYS=no"; fi
   exit 0
 fi
 
