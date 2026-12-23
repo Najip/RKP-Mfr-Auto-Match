@@ -102,10 +102,18 @@ echo "on ok 12 3" > "$ST/mfr_state"
 chk "kernel plus Zygisk for some apps: LKM + Zygisk" 'card | grep -q "Active — LKM + Zygisk · Zygisk Next | RKP: Google"'
 echo "off too-many 0 0" > "$ST/mfr_state"
 chk "kernel path off: Zygisk" 'card | grep -q "Active — Zygisk · Zygisk Next | RKP: Google"'
+echo "off not-needed 0 0" > "$ST/mfr_state"
+chk "one manufacturer for keybox and phone: LKM, Zygisk Next idle" 'card | grep -q "LKM · Zygisk Next idle"'
+chk "a freshly loaded object drops the last state, so the card is rewritten" 'awk "/^cmd_load\\(\\)/,/^}/" module/rkpvb_lkm.sh | grep -q "rm -f \"\$MFR_STATE\""'
 echo "on ok 12 0" > "$ST/mfr_state"
 chk "zygote restarted since the sync: Zygisk until the keeper syncs again" 'card 9999 | grep -q "Active — Zygisk · Zygisk Next"'
 : > "$PM"
 chk "object not loaded: Zygisk" 'card | grep -q "Active — Zygisk · Zygisk Next"'
+echo "rkpvb 16384 0 - Live 0x0" > "$PM"; echo "off not-needed 0 0" > "$ST/mfr_state"
+cp "$T/data/misc/keystore/omk/keybox.xml" "$T/rkp-keybox.xml"
+sed -i "/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/{/CERTIFICATE/!s/.*/QUFBQUFBQUFBQUFB/}" "$T/data/misc/keystore/omk/keybox.xml"
+chk "a non-RKP keybox is not LKM, as in the WebUI" 'card | grep -q "keybox[^(]*(Zygisk · Zygisk Next"'
+mv "$T/rkp-keybox.xml" "$T/data/misc/keystore/omk/keybox.xml"
 chk "the kernel path refreshes the card when it turns on or off" 'awk "/^mfr_state\\(\\)/,/^}/" module/rkpvb_lkm.sh | grep -q -- "--refresh-desc"'
 chk "unloading turns the kernel path off (so the card follows)" 'awk "/^cmd_unload\\(\\)/,/^}/" module/rkpvb_lkm.sh | grep -q "mfr_state off unloaded"'
 chk "Zygisk back: status says LKM_ONLY=0" 'run --status | grep -qx "LKM_ONLY=0"'

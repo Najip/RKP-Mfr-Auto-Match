@@ -1232,15 +1232,19 @@ update_module_desc() {
   # Which variant gives apps the manufacturer, the same rule as the WebUI's Mode line (modeInfo in index.html): the
   # kernel object (LKM) when it is loaded and its manufacturer path is on for the zygote running now, Zygisk otherwise.
   # With both, Zygisk still serves the apps the kernel cannot (rkpvb_lkm.sh writes "on|off <why> <kernel> <zygisk>").
+  # A keybox and phone of one manufacturer leave nothing to give apps ("off not-needed"): the loaded object counts.
   # The object loads late (service.sh), so rkpvb_lkm.sh refreshes this line (--refresh-desc) when that path changes.
   VARIANT="Zygisk"
   if [ "$LKM_ONLY" = "1" ]; then
     VARIANT="LKM"
   elif grep -q '^rkpvb ' "${RKPVB_TEST_PROC_MODULES:-/proc/modules}" 2>/dev/null; then
-    _vs=""; _vz=0
+    _vs=""; _vr=""; _vz=0
     [ -f "$RKP_STATE/mfr_state" ] && read -r _vs _vr _vk _vz < "$RKP_STATE/mfr_state"
     _vzp=$(pidof zygote64 2>/dev/null); _vzp=${RKPVB_TEST_ZYGOTE:-${_vzp%% *}}
-    if [ "$_vs" = on ] && [ "$(sed -n '1s/^zp=//p' "$RKP_STATE/mfr_kmap" 2>/dev/null)" = "$_vzp" ]; then
+    _vreal=$(getprop ro.product.vendor.manufacturer 2>/dev/null); [ -n "$_vreal" ] || _vreal=$(head -n 1 "$REAL_MFR_FILE" 2>/dev/null | tr -d '\r')
+    if [ "$IS_RKP" = 1 ] && [ -n "$MFR" ] && { [ "$_vr" = not-needed ] || [ "$MFR" = "$_vreal" ]; }; then
+      VARIANT="LKM"
+    elif [ "$_vs" = on ] && [ "$(sed -n '1s/^zp=//p' "$RKP_STATE/mfr_kmap" 2>/dev/null)" = "$_vzp" ]; then
       case "${_vz:-0}" in ''|0|*[!0-9]*) VARIANT="LKM" ;; *) VARIANT="LKM + Zygisk" ;; esac
     fi
   fi
