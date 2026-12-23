@@ -1,6 +1,6 @@
 #!/bin/sh
-# Fixture tests for OMK config.toml parsing, StrongBox keybox conflict detection,
-# and Zygisk detector precedence in whitelist mode.
+# Fixture tests for OMK config.toml and TeeKa engine.conf parsing, StrongBox keybox
+# conflict detection, and Zygisk detector precedence in whitelist mode.
 cd "$(dirname "$0")/.."
 fail=0
 T=$(mktemp -d)
@@ -45,6 +45,8 @@ parse_keybox() {
   cat "$1" 2>/dev/null
 }
 . "$T/helpers.sh"
+# the two places of OMK's config, as post-fs-data.sh passes them
+omk_attest_manufacturer() { engine_attest_manufacturer "$T/data/misc/keystore/omk/config.toml" "$T/data/adb/omk/config.toml"; }
 
 # 1. omk_attest_manufacturer: CRLF + comments + other sections
 mkdir -p "$T/data/misc/keystore/omk" "$T/data/adb/omk"
@@ -72,6 +74,24 @@ if valid_mfr 'Bad;Value'; then
 else
   echo "ok   valid_mfr rejects unsafe value"
 fi
+
+# 4b. teeka_attest_manufacturer: identity.manufacturer from TeeKa's engine.conf, read as TeeKa reads it
+mkdir -p "$T/data/misc/keystore/teeka"
+TKC="$T/data/misc/keystore/teeka/engine.conf"
+tk() { printf "$1" > "$TKC"; teeka_attest_manufacturer "$TKC"; }
+check "teeka plain" "$(tk 'schema=1\nidentity.brand=Redmi\nidentity.manufacturer=Xiaomi\n')" "Xiaomi"
+check "teeka spaces around key and value" "$(tk '  identity.manufacturer =  OnePlus \n')" "OnePlus"
+check "teeka CRLF" "$(tk '# a\r\nidentity.manufacturer=Google\r\n\r\n')" "Google"
+check "teeka BOM on the first line" "$(tk '\357\273\277identity.manufacturer=Sony\n')" "Sony"
+check "teeka no newline at the end" "$(tk 'identity.manufacturer=Nokia')" "Nokia"
+check "teeka commented out" "$(tk '# identity.manufacturer=Nope\nschema=1\n')" ""
+check "teeka blank value" "$(tk 'identity.manufacturer=\nidentity.model=X\n')" ""
+check "teeka a longer key is another key" "$(tk 'identity.manufacturer_x=Nope\n')" ""
+check "teeka value keeps its own =" "$(tk 'identity.manufacturer=A=B\n')" "A=B"
+check "teeka key given twice: refused" "$(tk 'identity.manufacturer=A\nidentity.manufacturer=B\n'; echo "rc=$?")" "rc=2"
+check "teeka line without =: refused" "$(tk 'identity.manufacturer=A\nbroken\n'; echo "rc=$?")" "rc=2"
+rm -f "$TKC"
+check "teeka no file" "$(teeka_attest_manufacturer "$TKC"; echo "rc=$?")" "rc=1"
 
 # 5. OhMyKeymint keybox discovery: TEE + StrongBox matching -> no conflict
 reset_state() {

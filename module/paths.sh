@@ -4,7 +4,7 @@
 #
 # Sourced by every script ( . "$MODDIR/paths.sh" ). The same paths live in two places that cannot source this file;
 # keep them in step: module/webroot/index.html (RKP_HOME and the constants below it) and zygisk/jni/main.cpp (kMfrPath and the paths after it).
-# The OhMyKeymint WebUI addon reads a few of these files too (mfr, real_mfr, update.note, vb_apps, open_hint).
+# TeeKa's WebUI reads a few of these files too (real_mfr, abi, update.note, vb_apps, open_hint).
 #
 # The caller may set RKP_ADB first (a test points it at a temp folder); the default is the real /data/adb.
 #

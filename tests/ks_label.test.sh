@@ -21,4 +21,12 @@ check "Canary build of upstream: upstream's author" "$(omk v1.2.0-Canary Najip)"
 check "a fork: its owner" "$(omk v1.2.0 someone)" "Oh My Keymint (someone)"
 check "a fork with its own author: still its owner" "$(omk v1.2.0 other Foo)" "Oh My Keymint (other)"
 check "a fork's own Canary with its own author: that author" "$(omk v1.2.0-Canary third Bar)" "Oh My Keymint (Bar)"
+teeka() {  # teeka <updateJson owner> [author]
+  mkdir -p "$T/tk_$1"
+  printf 'id=teeka\nname=TeeKa\nversion=0.9.9\nauthor=%s\nupdateJson=https://raw.githubusercontent.com/%s/TeeKa/changelog/update.json\n' \
+    "${2:-Najip Ali Munajat}" "$1" > "$T/tk_$1/module.prop"
+  ks_display_name TeeKa "$T/tk_$1"
+}
+check "TeeKa itself: as it is" "$(teeka Najip)" "TeeKa"
+check "a fork of TeeKa: its owner" "$(teeka someone Foo)" "TeeKa (someone)"
 [ "$fail" = 0 ] && echo "PASS ks_label" || { echo "SOME FAILED"; exit 1; }

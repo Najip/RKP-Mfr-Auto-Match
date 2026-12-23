@@ -2,7 +2,7 @@
 # Fixture tests for module/crosswebui.sh (opening the companion module's WebUI in the app in front)
 cd "$(dirname "$0")/.."
 fail=0
-T=$(mktemp -d); export OMK_TEST_ADB="$T/adb"; mkdir -p "$T/bin" "$T/adb/modules/rkp_mfr_auto/webroot"
+T=$(mktemp -d); export RKP_TEST_ADB="$T/adb"; mkdir -p "$T/bin" "$T/adb/modules/rkp_mfr_auto/webroot"
 : > "$T/adb/modules/rkp_mfr_auto/webroot/index.html"; printf 'id=rkp_mfr_auto\nversion=v1.0.0\n' > "$T/adb/modules/rkp_mfr_auto/module.prop"
 echo '⬆️ Update: v1.1.0 (Release)' > "$T/adb/rkp.note"
 # dumpsys answers with $T/focus, am records its arguments
@@ -37,8 +37,8 @@ check "not a WebUI app: open refused" "$(sh $C open rkp_mfr_auto RKP)" "FAILED n
 echo "  mCurrentFocus=Window{1a2b u0 me.weishu.kernelsu/.ui.webui.WebUIActivity}" > "$T/focus"
 check "bad id refused" "$(sh $C open 'a;b' RKP)" "FAILED bad id"
 : > "$T/adb/modules/rkp_mfr_auto/disable"; nocheck "disabled: nothing to open" "$(sh $C probe rkp_mfr_auto "$T/adb/rkp.note" rkp_mfr_auto)" "OPEN="; rm "$T/adb/modules/rkp_mfr_auto/disable"
-# the addon while linked to the OMK card: its own folder has webui/, the OMK card has the webroot
+# the companion TeeKa: its own card has the webroot
 mkdir -p "$T/adb/modules/teeka/webroot"; printf 'version=v0.2.0\n' > "$T/adb/modules/teeka/module.prop"; : > "$T/adb/modules/teeka/webroot/index.html"
-o=$(sh $C probe teeka "$T/none" teeka); check "linked: open the TeeKa card" "$o" "OPEN=teeka"; check "linked: version" "$o" "VER=v0.2.0"
+o=$(sh $C probe teeka "$T/none" teeka); check "TeeKa: open its card" "$o" "OPEN=teeka"; check "TeeKa: version" "$o" "VER=v0.2.0"
 rm -rf "$T"
 [ $fail = 0 ] && echo "crosswebui ok" || { echo "crosswebui FAILED"; exit 1; }

@@ -17,7 +17,7 @@
 #   probe VERID NOTEFILE ID...   HOST=<package/activity or empty>, VER=<version of VERID, when installed and enabled>,
 #                                OPEN=<first ID with a webroot/index.html>, NOTE=<first line of NOTEFILE>
 #   open ID NAME                 OPENED, or FAILED <why>
-ADB=${OMK_TEST_ADB:-/data/adb}
+ADB=${RKP_TEST_ADB:-/data/adb}
 
 host() {
   # the window in focus; when that is not a WebUI (a dialog on top, say), the resumed activity

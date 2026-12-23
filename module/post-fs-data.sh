@@ -12,9 +12,9 @@ fi
 CONF="$RKP_STATE/conf"
 MFR_FILE="$RKP_STATE/mfr"
 REAL_MFR_FILE="$RKP_STATE/real_mfr"
-# OMK WebUI addon handshake (paired use only; RKP and OMK each work standalone without it). RKP_ABI is the capability
-# contract version - bump it when the fields OMK relies on change; RKP_CAPS lists the features this build guarantees.
-# OMK reads ABI_FILE / the RKP_ABI line in --status and requires a minimum before it trusts REAL_MFR and the status.
+# TeeKa WebUI handshake (paired use only; RKP and TeeKa each work standalone without it). RKP_ABI is the capability
+# contract version - bump it when the fields TeeKa relies on change; RKP_CAPS lists the features this build guarantees.
+# TeeKa reads ABI_FILE / the RKP_ABI line in --status and requires a minimum before it trusts REAL_MFR and the status.
 ABI_FILE="$RKP_STATE/abi"
 RKP_ABI=2
 RKP_CAPS="real_mfr status hot_apply boot_recapture"
@@ -40,7 +40,7 @@ PER_APP_FILE="$RKP_STATE/per_app"
 # other process keep the phone's own value. See kOverrideProp in zygisk/jni/main.cpp and issue #21.
 OVERRIDE_PROP="ro.appcompat_override.ro.product.manufacturer"
 # The same for ro.product.manufacturer_for_attestation, on any phone where that prop is not the keybox's
-# manufacturer (with Oh My Keymint it follows OMK's own identity, see ATTEST_MFR).
+# manufacturer (with TeeKa or Oh My Keymint it follows the engine's own identity, see ATTEST_MFR).
 OVERRIDE_ATTEST_PROP="ro.appcompat_override.ro.product.manufacturer_for_attestation"
 OVERRIDE_MIN_SDK=37
 # Camera safety net (camera_crash_check): GLOBAL_STAMP is touched each time ro.product.manufacturer is changed for the
@@ -626,8 +626,8 @@ parse_keybox() {
 # Keystore provider detection and keybox discovery
 #
 # Supported providers and where they keep the active keybox:
-#   Oh My Keymint    id=oh_my_keymint  /data/misc/keystore/omk/keybox.xml
 #   TeeKa            id=teeka          /data/misc/keystore/teeka/keybox.xml
+#   Oh My Keymint    id=oh_my_keymint  /data/misc/keystore/omk/keybox.xml (its forks too)
 #   TrickyStore      id=tricky_store   /data/adb/tricky_store/keybox.xml
 #   TrickyStore OSS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
 #   TEESimulator-RS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
@@ -652,6 +652,7 @@ KS_ENTRIES=""
 KS_MODULES=""
 KS_ENABLED_COUNT=0
 KS_PRIMARY=""
+KS_PRIMARY_FAM=""    # family (KS_LABEL) of the active keystore module, the one whose keybox is chosen
 TEESIM_MFR_OVERRIDE=""
 SEEN_FILE="$RKP_STATE/seen.$$"
 TMP_PROP=""
@@ -678,8 +679,8 @@ valid_mfr() {
   return 0
 }
 
-# Manufacturer an OMK-family engine (Oh My Keymint, TeeKa) expects for attestation
-# IDs. The engine validates the IDs requested by keystore2 (taken from
+# Manufacturer Oh My Keymint (and a fork such as CustomMyKeymint) expects for
+# attestation IDs. The engine validates the IDs requested by keystore2 (taken from
 # ro.product.*_for_attestation) against config.toml [device], so this value must
 # follow the engine's config instead of the keybox. Pass the engine's config paths.
 engine_attest_manufacturer() {
@@ -711,6 +712,37 @@ engine_attest_manufacturer() {
       exit
     }
   ' "$cfg" 2>/dev/null
+}
+
+# Manufacturer TeeKa expects for attestation IDs: identity.manufacturer in its engine.conf (path in $1), for the same
+# reason as above. The file is read as TeeKa reads it: a leading UTF-8 BOM is skipped, LF and CRLF lines both work,
+# blank lines and lines whose first non-blank character is # are comments, and every other line is key=value, split at
+# its first "=", with key and value trimmed. Quotes are kept and there are no inline comments. Prints the value, or
+# nothing when the key is missing or blank. Returns 1 without the file, and 2 with nothing printed for a file TeeKa
+# refuses (a line without "=", an empty key or a key given twice).
+teeka_attest_manufacturer() {
+  [ -f "$1" ] || return 1
+  awk -v bom="$(printf '\357\273\277')" '
+    NR == 1 && bom != "" && index($0, bom) == 1 { $0 = substr($0, length(bom) + 1) }
+    { sub(/\r$/, "") }
+    /^[ \t]*$/ || /^[ \t]*#/ { next }
+    {
+      e = index($0, "=")
+      if (e == 0) { bad = 1; exit }
+      k = substr($0, 1, e - 1)
+      gsub(/^[ \t]+|[ \t]+$/, "", k)
+      if (k == "" || (k in seen)) { bad = 1; exit }
+      seen[k] = 1
+      if (k == "identity.manufacturer") {
+        m = substr($0, e + 1)
+        gsub(/^[ \t]+|[ \t]+$/, "", m)
+      }
+    }
+    END {
+      if (bad) exit 2
+      if (m != "") print m
+    }
+  ' "$1" 2>/dev/null
 }
 
 # Variant of the shared tricky_store id (TrickyStore, OSS, TEESimulator-RS).
@@ -825,6 +857,7 @@ ks_display_name() {
     is_up=0
     case "$fam:$ol" in
       OhMyKeymint:qwq233|OhMyKeymint:clef-j|OhMyKeymint:jamesclef|OhMyKeymint:ohmykeymint) is_up=1 ;;
+      TeeKa:najip) is_up=1 ;;
       TrickyStore:5ec1cff|TrickyStore:avmm) is_up=1 ;;
       TrickyStoreOSS:beakthoven|TrickyStoreOSS:trickystoreoss|TrickyStoreOSS:5ec1cff) is_up=1 ;;
       TEESimulator:jingmatrix) is_up=1 ;;
@@ -840,6 +873,7 @@ ks_display_name() {
     is_up=0
     case "$fam:$al" in
       OhMyKeymint:"james clef"|OhMyKeymint:jamesclef|OhMyKeymint:clef-j|OhMyKeymint:qwq233) is_up=1 ;;
+      TeeKa:"najip ali munajat"|TeeKa:najip) is_up=1 ;;
       TrickyStore:5ec1cff|TrickyStore:avmm) is_up=1 ;;
       TrickyStoreOSS:beakthoven|TrickyStoreOSS:5ec1cff|TrickyStoreOSS:"beakthoven & 5ec1cff") is_up=1 ;;
       TEESimulator:jingmatrix) is_up=1 ;;
@@ -1035,6 +1069,7 @@ for weight in 5 4 3; do
     e_disp=$(ks_display_name "$e_label" "$e_dir")
     if [ -z "$KS_PRIMARY" ]; then
       KS_PRIMARY="$e_disp"
+      KS_PRIMARY_FAM="$e_label"
       discover_module_keyboxes "$e_label" "$e_disp" 1
     else
       discover_module_keyboxes "$e_label" "$e_disp" 0
@@ -1066,14 +1101,16 @@ if [ -n "$TEESIM_MFR_OVERRIDE" ] && [ -n "$MFR" ]; then
   esac
 fi
 
-# The keybox manufacturer drives the global prop, but an OMK-family engine (Oh My
-# Keymint, TeeKa) validates attestation IDs against its own config.toml. Sending the
-# keybox manufacturer there makes keygen fail with CANNOT_ATTEST_IDS and breaks Play
-# Integrity, so the attestation ID property follows the engine's configured identity.
+# The keybox manufacturer drives the global prop, but TeeKa and Oh My
+# Keymint validate attestation IDs against their own identity (TeeKa: engine.conf,
+# Oh My Keymint: config.toml). Sending the keybox manufacturer there makes keygen fail
+# with CANNOT_ATTEST_IDS and breaks Play Integrity, so the attestation ID property
+# follows the engine's configured identity. The family of the active module decides,
+# not its display name (a fork can be named differently).
 ATTEST_MFR="$MFR"
 if [ -n "$MFR" ]; then
-  case "$KB_OWNER" in
-    "Oh My Keymint"*|"OhMyKeymint"*)
+  case "$KS_PRIMARY_FAM" in
+    OhMyKeymint)
       OMK_ATTEST_MFR=$(engine_attest_manufacturer /data/misc/keystore/omk/config.toml /data/adb/omk/config.toml)
       if [ -n "$OMK_ATTEST_MFR" ]; then
         if valid_mfr "$OMK_ATTEST_MFR"; then
@@ -1084,14 +1121,15 @@ if [ -n "$MFR" ]; then
         fi
       fi
       ;;
-    "TeeKa"*)
-      TK_ATTEST_MFR=$(engine_attest_manufacturer /data/misc/keystore/teeka/config.toml)
+    TeeKa)
+      TK_ATTEST_MFR=$(teeka_attest_manufacturer /data/misc/keystore/teeka/engine.conf)
+      [ "$?" = 2 ] && dlog "teeka: engine.conf is not valid (TeeKa refuses it too), identity.manufacturer not read"
       if [ -n "$TK_ATTEST_MFR" ]; then
         if valid_mfr "$TK_ATTEST_MFR"; then
           ATTEST_MFR="$TK_ATTEST_MFR"
-          dlog "teeka: attestation ID manufacturer=$TK_ATTEST_MFR from config.toml (keybox map[3]=$MFR)"
+          dlog "teeka: attestation ID manufacturer=$TK_ATTEST_MFR from engine.conf (keybox map[3]=$MFR)"
         else
-          dlog "teeka: rejected unsafe manufacturer in config.toml"
+          dlog "teeka: rejected unsafe identity.manufacturer in engine.conf"
         fi
       fi
       ;;
@@ -1728,7 +1766,7 @@ if [ "$1" = "--save-log" ]; then
     echo "app_process: $(ls -l /system/bin/app_process 2>/dev/null | sed 's/.* -> //'), dl.jar: $(ls -l "$DL_JAR" 2>/dev/null | awk '{print $5" bytes"}')"
     echo ""
     echo "=== Processes (zygisk, keystore) ==="
-    ps -A -o PID,PPID,USER,NAME 2>/dev/null | grep -iE 'zygisk|zn-daemon|keystore|keymint|omk|teesim|tricky' | grep -v grep
+    ps -A -o PID,PPID,USER,NAME 2>/dev/null | grep -iE 'zygisk|zn-daemon|keystore|keymint|omk|tee_?ka|teesim|tricky' | grep -v grep
     echo ""
     echo "=== Module folder ==="
     ls -la "$MODDIR" "$MODDIR/zygisk" 2>/dev/null
@@ -1753,7 +1791,7 @@ if [ "$1" = "--save-log" ]; then
     echo ""
     echo "=== logcat since boot, filtered (this module, Zygisk, keystore, root manager), last 400 lines ==="
     if [ -n "$RKP_TEST_LOGCAT" ]; then cat "$RKP_TEST_LOGCAT"; else logcat -d -b main,system,crash -v threadtime 2>/dev/null; fi \
-      | grep -iE 'rkp|mfr_auto|zygisk|keystore|keymint|attest|ksud|kernelsu|apatch|magisk|teesim|trickystore|omk' | tail -n 400
+      | grep -iE 'rkp|mfr_auto|zygisk|keystore|keymint|attest|ksud|kernelsu|apatch|magisk|teesim|trickystore|omk|tee_?ka' | tail -n 400
     echo ""
     echo "=== end ==="
   } > "$SL_FILE" 2>/dev/null
@@ -2117,8 +2155,8 @@ if [ "$1" != "--hot-apply" ]; then
   write_boot_val "$BOOT_DBG_FILE" "$DEBUG_LOG"
 fi
 
-# Advertise this module's capability level so the OMK WebUI addon can confirm it speaks the newer contract before
-# relying on it (paired use only; RKP and OMK each work fine without this). See RKP_ABI near the top.
+# Advertise this module's capability level so TeeKa's WebUI can confirm it speaks the newer contract before
+# relying on it (paired use only; RKP and TeeKa each work fine without this). See RKP_ABI near the top.
 printf '%s\n' "$RKP_ABI" > "$ABI_FILE"
 chmod 0644 "$ABI_FILE" 2>/dev/null
 

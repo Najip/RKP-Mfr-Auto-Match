@@ -194,6 +194,31 @@ printf "[device]\nmanufacturer = 'samsung'\n" > "$T/data/misc/keystore/omk/confi
 run
 chk "Samsung + OMK identity, Android 17: both override props" '[ "$(prop $OV)" = Google ] && [ "$(prop $OVA)" = Google ]'
 
+# --- TeeKa: the same with its engine.conf; the config.toml an old TeeKa left behind is not read
+teeka_phone() {  # teeka_phone SDK: a Xiaomi phone with TeeKa instead of Oh My Keymint, the same Google keybox
+  phone Xiaomi "2407FPN8EG" degas
+  echo "$1" > "$T/props/ro.build.version.sdk"
+  rm -rf "$T/data/adb/modules/oh_my_keymint"
+  mkdir -p "$T/data/adb/modules/teeka" "$T/data/misc/keystore/teeka"
+  printf 'id=teeka\nname=TeeKa\nversion=0.9.9\nauthor=Najip Ali Munajat\n' > "$T/data/adb/modules/teeka/module.prop"
+  mv "$T/data/misc/keystore/omk/keybox.xml" "$T/data/misc/keystore/teeka/keybox.xml"
+  rm -rf "$T/data/misc/keystore/omk"
+  printf '[device]\nmanufacturer = "Stale"\n' > "$T/data/misc/keystore/teeka/config.toml"
+}
+teeka_phone 37
+printf '# TeeKa\nschema=1\nidentity.brand=Xiaomi\nidentity.manufacturer=Xiaomi\n' > "$T/data/misc/keystore/teeka/engine.conf"
+run
+chk "TeeKa: its keybox is used" 'run --status | grep -qx "RKP_MFR=Google" && run --status | grep -qx "KEYSTORE_MODULE=TeeKa"'
+chk "TeeKa: ro.product.manufacturer is set to the keybox's" '[ "$(prop ro.product.manufacturer)" = Google ]'
+chk "TeeKa: the attestation prop follows its engine.conf" '[ "$(prop ro.product.manufacturer_for_attestation)" = Xiaomi ]'
+chk "TeeKa, Android 17: the override prop gets the keybox manufacturer" '[ "$(prop $OVA)" = Google ]'
+chk "TeeKa: named on the module card" 'case "$(desc)" in *"TeeKa"*) true ;; *) false ;; esac'
+chk "TeeKa: nothing to warn about" 'run --status | grep -qx "WARNINGS="'
+teeka_phone 36
+printf 'schema=1\nidentity.manufacturer=\n' > "$T/data/misc/keystore/teeka/engine.conf"
+run
+chk "TeeKa with no manufacturer set: the attestation prop is the keybox's" '[ "$(prop ro.product.manufacturer_for_attestation)" = Google ]'
+
 phone Xiaomi "MEIZU 20" meizu20
 run
 chk "the model name on another maker's phone: set" '[ "$(prop ro.product.manufacturer)" = Google ]'
