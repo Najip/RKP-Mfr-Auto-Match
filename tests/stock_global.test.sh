@@ -16,12 +16,12 @@ MOD="$T/data/adb/modules/rkp_mfr_auto"
 S="$MOD/post-fs-data.sh"
 CALLS="$T/calls.log"
 
-phone() {  # phone MAKER MODEL [DEVICE]: a fresh phone, Zygisk Next, Oh My Keymint with an RKP keybox whose map[3] is Google
+phone() {  # phone MAKER MODEL [DEVICE]: a fresh phone, Zygisk Next, CustomMyKeymint (a paired fork of Oh My Keymint) with an RKP keybox whose map[3] is Google
   MK="${1:-meizu}"; MD="${2:-MEIZU 20}"; DV="${3:-meizu20}"
   rm -rf "$T/data" "$T/dev" "$T/props" "$T/bin" "$CALLS"
   mkdir -p "$T/data/adb/modules/oh_my_keymint" "$T/data/adb/modules/zygisksu" "$MOD" "$T/data/adb/rkp_mfr_auto/state" "$T/data/adb/rkp_mfr_auto/logs" "$T/data/adb/ksu/bin" \
     "$T/data/misc/keystore/omk" "$T/dev" "$T/props" "$T/bin"
-  printf 'id=oh_my_keymint\nname=Oh My Keymint\nversion=v1\n' > "$T/data/adb/modules/oh_my_keymint/module.prop"
+  printf 'id=oh_my_keymint\nname=CustomMyKeymint\nversion=v1\nauthor=James Clef,ITxiao6666\nupdateJson=https://raw.githubusercontent.com/ITxiao6666/CustomMyKeymint/changelog/update.json\n' > "$T/data/adb/modules/oh_my_keymint/module.prop"
   printf 'id=zygisksu\nname=Zygisk Next\nversion=v1\n' > "$T/data/adb/modules/zygisksu/module.prop"
   printf 'id=rkp_mfr_auto\nname=RKP-Mfr-Auto-Match\nversion=v1\ndescription=x\n' > "$MOD/module.prop"
   sed -e "s#/data/#$T/data/#g" -e "s#/dev/\\.rkp#$T/dev/.rkp#g" module/post-fs-data.sh > "$S"
@@ -193,6 +193,18 @@ echo 37 > "$T/props/ro.build.version.sdk"
 printf "[device]\nmanufacturer = 'samsung'\n" > "$T/data/misc/keystore/omk/config.toml"
 run
 chk "Samsung + OMK identity, Android 17: both override props" '[ "$(prop $OV)" = Google ] && [ "$(prop $OVA)" = Google ]'
+
+# --- the original Oh My Keymint is not paired with: nothing is applied, and it is said why
+phone Xiaomi "2407FPN8EG" degas
+printf 'id=oh_my_keymint\nname=Oh My Keymint\nversion=v1.2.0\nauthor=James Clef\nupdateJson=https://raw.githubusercontent.com/qwq233/OhMyKeymint/changelog/update.json\n' > "$T/data/adb/modules/oh_my_keymint/module.prop"
+echo Google > "$T/data/adb/rkp_mfr_auto/state/mfr"   # left by a version that still paired with it
+run
+chk "original OMK: no prop is written" '[ ! -s "$CALLS" ] && [ "$(prop ro.product.manufacturer)" = Xiaomi ]'
+chk "original OMK: the Zygisk part gets no manufacturer" '[ ! -e "$T/data/adb/rkp_mfr_auto/state/mfr" ]'
+chk "original OMK: the module card says why" 'case "$(desc)" in *"no longer pairs with the original OhMyKeymint"*TeeKa*) true ;; *) false ;; esac'
+chk "original OMK: the boot log says why" 'grep -q "no longer pairs with the original OhMyKeymint" "$MOD/last.log"'
+chk "original OMK: status warns, and names no keybox" 'run --status | grep -qx "WARNINGS=omk_original" && run --status | grep -qx "RKP_MFR="'
+chk "original OMK: Hot Apply says why and writes nothing" 'run --hot-apply | grep -q "no longer pairs" && [ ! -s "$CALLS" ]'
 
 # --- TeeKa: the same with its engine.conf; the config.toml an old TeeKa left behind is not read
 teeka_phone() {  # teeka_phone SDK: a Xiaomi phone with TeeKa instead of Oh My Keymint, the same Google keybox
@@ -412,6 +424,9 @@ chk "keybox maker is the phone's own: no stamp (nothing changed, crashes are not
 
 # --- --restart-apps rejects path traversal entries (., .., a..b)
 chk "restart-apps: rejects . and .. traversal" '[ "$(run --restart-apps . .. a..b)" = "STOPPED=0 AUTOSTARTED=0" ]'
+
+# --- WebUI: the banner for the original Oh My Keymint
+chk "WebUI: a banner for the original OMK, in both languages" '[ "$(grep -c "^ *\"banner.omkOriginal.desc\": " module/webroot/index.html)" = 2 ] && grep -q "hasWarn(d.warnings, \"omk_original\")" module/webroot/index.html'
 
 # --- WebUI: no switch for it, a save keeps what the script wrote, and Home explains in both languages
 H=module/webroot/index.html

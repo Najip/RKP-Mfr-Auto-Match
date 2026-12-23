@@ -627,7 +627,8 @@ parse_keybox() {
 #
 # Supported providers and where they keep the active keybox:
 #   TeeKa            id=teeka          /data/misc/keystore/teeka/keybox.xml
-#   Oh My Keymint    id=oh_my_keymint  /data/misc/keystore/omk/keybox.xml (its forks too)
+#   Oh My Keymint    id=oh_my_keymint  /data/misc/keystore/omk/keybox.xml (forks such as ITxiao6666's
+#                                      CustomMyKeymint; the original by qwq233 is not paired with, see omk_original)
 #   TrickyStore      id=tricky_store   /data/adb/tricky_store/keybox.xml
 #   TrickyStore OSS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
 #   TEESimulator-RS  id=tricky_store   /data/adb/tricky_store/keybox.xml (+ [file.xml] in target.txt)
@@ -653,6 +654,8 @@ KS_MODULES=""
 KS_ENABLED_COUNT=0
 KS_PRIMARY=""
 KS_PRIMARY_FAM=""    # family (KS_LABEL) of the active keystore module, the one whose keybox is chosen
+OMK_ORIGINAL=0       # 1: the active keystore module is the original Oh My Keymint (omk_original), nothing is applied
+OMK_ORIGINAL_NOTE="RKP no longer pairs with the original OhMyKeymint (by qwq233); use TeeKa, or ITxiao6666's CustomMyKeymint"
 TEESIM_MFR_OVERRIDE=""
 SEEN_FILE="$RKP_STATE/seen.$$"
 TMP_PROP=""
@@ -743,6 +746,39 @@ teeka_attest_manufacturer() {
       if (m != "") print m
     }
   ' "$1" 2>/dev/null
+}
+
+# The original Oh My Keymint by qwq233, an unmodified Canary build of it included (status 0). RKP does not pair with it:
+# while it is the active keystore module none of its keyboxes is chosen and nothing is applied (warning omk_original).
+# Its forks share the module id and the keybox paths and are paired with, so the module.prop in $1 decides. A fork has
+# a name of its own, an author besides upstream's, or an updateJson of its own; only a Canary build (version ending in
+# -Canary) has another account's updateJson and is still upstream's code.
+omk_original() {
+  [ -f "$1/module.prop" ] || return 1
+  awk '
+    BEGIN { up["qwq233"]; up["clef-j"]; up["jamesclef"]; up["ohmykeymint"] }
+    {
+      sub(/\r$/, "")
+      e = index($0, "=")
+      if (e == 0) next
+      k = tolower(substr($0, 1, e - 1))
+      v = tolower(substr($0, e + 1))
+      gsub(/[ \t]/, "", k)
+      gsub(/[ \t]/, "", v)
+    }
+    k == "name" && v != "" && v != "ohmykeymint" { fork = 1 }
+    k == "author" {
+      n = split(v, a, "[,/&()]")
+      for (i = 1; i <= n; i++) if (a[i] != "" && !(a[i] in up)) fork = 1
+    }
+    k == "version" && v ~ /-canary$/ { canary = 1 }
+    k == "updatejson" && v != "" {
+      sub(/^[a-z]+:\/\//, "", v)
+      split(v, a, "/")
+      if (!(a[2] in up)) other = 1
+    }
+    END { exit (fork || (other && !canary)) ? 1 : 0 }
+  ' "$1/module.prop" 2>/dev/null
 }
 
 # Variant of the shared tricky_store id (TrickyStore, OSS, TEESimulator-RS).
@@ -1070,7 +1106,14 @@ for weight in 5 4 3; do
     if [ -z "$KS_PRIMARY" ]; then
       KS_PRIMARY="$e_disp"
       KS_PRIMARY_FAM="$e_label"
-      discover_module_keyboxes "$e_label" "$e_disp" 1
+      if [ "$e_label" = "OhMyKeymint" ] && omk_original "$e_dir"; then
+        # not paired with (see omk_original): none of its keyboxes is chosen, so nothing is applied
+        OMK_ORIGINAL=1
+        warn omk_original
+        dlog "keystore: $e_disp in $e_dir is the original Oh My Keymint (qwq233): not paired with, nothing applied"
+      else
+        discover_module_keyboxes "$e_label" "$e_disp" 1
+      fi
     else
       discover_module_keyboxes "$e_label" "$e_disp" 0
     fi
@@ -1213,7 +1256,9 @@ update_module_desc() {
   elif [ -n "$KS_PRIMARY" ]; then
     OWNER_STR=" | ${KS_PRIMARY}"
   fi
-  if [ -z "$ENGINE" ]; then
+  if [ "$OMK_ORIGINAL" = "1" ]; then
+    DESC="❌ $OMK_ORIGINAL_NOTE"
+  elif [ -z "$ENGINE" ]; then
     DESC="❌ Error: Zygisk missing — install ReZygisk, Zygisk Next, BreZygisk, or Magisk Zygisk"
   elif [ -z "$KB" ]; then
     DESC="❌ Error: No keybox found (${ENGINE_SHOW}${OWNER_STR}) — waiting for keybox.xml"
@@ -2159,6 +2204,15 @@ fi
 # relying on it (paired use only; RKP and TeeKa each work fine without this). See RKP_ABI near the top.
 printf '%s\n' "$RKP_ABI" > "$ABI_FILE"
 chmod 0644 "$ABI_FILE" 2>/dev/null
+
+# The original Oh My Keymint is the active keystore module (omk_original): nothing is applied, the card and the log say why.
+if [ "$OMK_ORIGINAL" = "1" ]; then
+  rm -f "$MFR_FILE"
+  update_module_desc
+  echo "$OMK_ORIGINAL_NOTE (Zygisk: ${ZYGISK_BACKEND:-missing})" > "$LOG"
+  [ "$1" = "--hot-apply" ] && echo "$OMK_ORIGINAL_NOTE"
+  exit 0
+fi
 
 if [ -z "$ENGINE" ]; then
   rm -f "$MFR_FILE"

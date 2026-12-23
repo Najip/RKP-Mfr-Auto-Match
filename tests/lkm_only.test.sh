@@ -17,13 +17,13 @@ MOD="$T/data/adb/modules/rkp_mfr_auto"
 S="$MOD/post-fs-data.sh"
 CALLS="$T/calls.log"
 
-phone() {  # phone [zygisk]: Xiaomi phone, Oh My Keymint with an RKP keybox whose map[3] is Google; Zygisk Next if asked
+phone() {  # phone [zygisk]: Xiaomi phone, CustomMyKeymint (a paired fork of Oh My Keymint) with an RKP keybox whose map[3] is Google; Zygisk Next if asked
   rm -rf "$T/data" "$T/props" "$T/bin" "$CALLS"
   mkdir -p "$T/data/adb/modules/oh_my_keymint" "$MOD" "$T/data/adb/rkp_mfr_auto/state" "$T/data/adb/rkp_mfr_auto/logs" "$T/data/adb/ksu/bin" "$T/data/misc/keystore/omk" "$T/props" "$T/bin"
   if [ "$1" = zygisk ]; then
     mkdir -p "$T/data/adb/modules/zygisksu"; printf 'id=zygisksu\nname=Zygisk Next\nversion=v1\n' > "$T/data/adb/modules/zygisksu/module.prop"
   fi
-  printf 'id=oh_my_keymint\nname=Oh My Keymint\nversion=v1\n' > "$T/data/adb/modules/oh_my_keymint/module.prop"
+  printf 'id=oh_my_keymint\nname=CustomMyKeymint\nversion=v1\nauthor=James Clef,ITxiao6666\nupdateJson=https://raw.githubusercontent.com/ITxiao6666/CustomMyKeymint/changelog/update.json\n' > "$T/data/adb/modules/oh_my_keymint/module.prop"
   printf 'id=rkp_mfr_auto\nname=RKP-Mfr-Auto-Match\nversion=v1\ndescription=x\n' > "$MOD/module.prop"
   sed -e "s#/data/#$T/data/#g" -e "s#/dev/\\.rkp#$T/dev/.rkp#g" module/post-fs-data.sh > "$S"
   sed -e "s#/data/#$T/data/#g" module/paths.sh > "${S%/*}/paths.sh"

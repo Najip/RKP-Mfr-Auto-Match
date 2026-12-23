@@ -9,7 +9,7 @@ Still stuck? Turn on the debug log (Settings > Debug Logging), reboot, do what w
 | Codes | Area |
 | --- | --- |
 | [App stopped working after a change](#app-broke) | A banking app crashes, or RCS stops — a reinstall fixes it |
-| [RKP-01 to RKP-09](#rkp-01) | Status banner and Keybox card on Home, the kernel patch |
+| [RKP-01 to RKP-10](#rkp-01) | Status banner and Keybox card on Home, the kernel patch |
 | [UPD-01 to UPD-09](#upd-01) | Updating this module (Settings > Updates) |
 | [ADD-01 to ADD-08](#add-01) | Installing the Oh My Keymint WebUI addon (Home > Recommended modules) |
 | [SET-01 to SET-06](#set-01) | Saving settings, the app list, Hot Apply and backups |
@@ -101,6 +101,9 @@ From a shell you can do the same: `su -c 'sh /data/adb/modules/rkp_mfr_auto/rkpv
 
 ### RKP-09
 **Your own kernel object (non-GKI and custom kernels).** For a kernel the module ships no object for, the kernel patch card in Settings has **Other kernels: build your own object** (shown only on such kernels; GKI kernels the module has an object for see **KMI** and **Make from the boot image** instead): **Dump kernel info** writes `rkpvb-kernel-info.txt` to Download, your fork of this repository builds `rkpvb.ko` from it on GitHub, and **Install a file** takes the result through the module's own file picker (it opens in Download). A message with this code comes from one of those steps: the dump could not be written, or the file you picked is not this phone's `rkpvb.ko` (not found, not a kernel object, not arm64, not `rkpvb`, or built for another kernel). Custom GKI kernels whose name leaves out the KMI first try **KMI** (choose it by hand) or **Make from the boot image** in the same card; a message from **Make & load** names what it found: no kernel in that image, another kernel than the running one (the other slot), no KMI in the kernel's name (choose it under **KMI**), or no built-in object for that KMI. The whole procedure, every error and the kernels that cannot load such an object at all: [docs/custom-lkm.md](custom-lkm.md).
+
+### RKP-10
+**Not paired with the original Oh My Keymint.** The active keystore module is the original Oh My Keymint by qwq233, or an unmodified Canary build of it. RKP no longer pairs with it, so none of its keyboxes is read and nothing is applied. Oh My Keymint itself is not changed. To use RKP, install [TeeKa](https://github.com/Najip/TeeKa) or [ITxiao6666's CustomMyKeymint](https://github.com/ITxiao6666/CustomMyKeymint) in its place and reboot, or stay on an RKP version from before this change. See [Keystore modules](keystore.md).
 
 ## Updates (UPD)
 

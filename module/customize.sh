@@ -239,6 +239,16 @@ case "$KS_WARNINGS" in
     ui_print "! More than one keystore module is enabled, they may conflict"
     ;;
 esac
+# The active keystore module is the original Oh My Keymint by qwq233 (post-fs-data.sh omk_original): no keybox of it
+# is chosen, so nothing is applied. The install goes on.
+OMK_ORIGINAL=0
+case "$KS_WARNINGS" in
+  *omk_original*)
+    OMK_ORIGINAL=1
+    ui_print "! RKP no longer pairs with the original OhMyKeymint (by qwq233)"
+    ui_print "! Use TeeKa, or ITxiao6666's CustomMyKeymint; nothing is applied until then"
+    ;;
+esac
 
 # Optional pair, information only: nothing is asked, installed or changed here.
 # A copy installed a moment ago (before the reboot) counts as installed.
@@ -260,7 +270,7 @@ if [ -n "$KB" ]; then
     HOT_OUT=$(call_script "$TARGET_SCRIPT" --hot-apply 2>&1)
   fi
   ui_print "- $HOT_OUT"
-else
+elif [ "$OMK_ORIGINAL" = "0" ]; then
   ui_print "- No keybox.xml found yet, import one and reboot"
 fi
 

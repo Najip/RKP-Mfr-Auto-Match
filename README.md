@@ -92,7 +92,7 @@ Easiest first. Details in [docs/roadmap.md](docs/roadmap.md).
 - [x] Debug log and a pre-filled bug report button (log tools for developers are hidden)
 - [x] Hot-install and KernelSU / Next update support
 - [x] In-WebUI updater with Release / Pre-release / Canary channels (rolling canary build from CI)
-- [x] Oh My Keymint / TrickyStore / TrickyStore OSS / TEESimulator / TEESimulator-RS detection and keybox discovery
+- [x] TeeKa / CustomMyKeymint / TrickyStore / TrickyStore OSS / TEESimulator / TEESimulator-RS detection and keybox discovery
 - [x] English + Simplified Chinese WebUI that follows the system language
 - [x] Report issue button with prefilled fields
 - [x] Props health check in WebUI
@@ -106,6 +106,6 @@ Easiest first. Details in [docs/roadmap.md](docs/roadmap.md).
 ## Credits
 
 - [dlagia](https://github.com/dlagia): original idea and RKP manufacturer fix script ([`archive/fix-rkp.sh`](archive/fix-rkp.sh)). This module grew from it.
-- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint): the original Oh My Keymint, a supported keystore module; the recommended engine, TeeKa, is a fork of it.
-- [ITxiao6666/OhMyKeymint](https://github.com/ITxiao6666/OhMyKeymint): a fork of it, the setup this was first tested against; still supported.
+- [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint): the original Oh My Keymint, which the recommended engine, TeeKa, is a fork of. RKP no longer pairs with the original itself.
+- [ITxiao6666/CustomMyKeymint](https://github.com/ITxiao6666/CustomMyKeymint): a fork of it, the setup this was first tested against; still supported.
 - [5ec1cff/TrickyStore](https://github.com/5ec1cff/TrickyStore), [beakthoven/TrickyStoreOSS](https://github.com/beakthoven/TrickyStoreOSS), [JingMatrix/TEESimulator](https://github.com/JingMatrix/TEESimulator), [Enginex0/TEESimulator-RS](https://github.com/Enginex0/TEESimulator-RS): supported keystore providers.
