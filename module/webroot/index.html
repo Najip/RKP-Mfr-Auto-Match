@@ -1577,6 +1577,7 @@
       "sb.off.body": "TeeKa can hide StrongBox from the apps you pick, but that is switched off. Switch it on in TeeKa's StrongBox tab.",
       "sb.noapps.body": "Hide StrongBox is on in TeeKa, but no app is picked yet. Pick the apps in TeeKa's Apps tab.",
       "sb.wait.body": "TeeKa hides StrongBox after the next reboot.",
+      "sb.locked.body": "TeeKa can hide StrongBox from the apps you pick. That is free for members of the Najip Akar channel and chat on Telegram: sign in once in TeeKa's StrongBox tab.",
       "sb.other.body": "TeeKa could not hide StrongBox on this phone. Its StrongBox tab says why.",
       "sb.ok.title": "StrongBox is hidden by TeeKa",
       "sb.ok.body": "TeeKa hides StrongBox from the {n} app(s) picked in its Apps tab. Other apps see the phone as it is.",
@@ -2094,6 +2095,7 @@
       "sb.off.body": "TeeKa 可以对你选中的应用隐藏 StrongBox，但该功能已关闭。请在 TeeKa 的 StrongBox 页中开启。",
       "sb.noapps.body": "TeeKa 的隐藏 StrongBox 已开启，但尚未选择应用。请在 TeeKa 的「应用」页中选择。",
       "sb.wait.body": "重启后 TeeKa 将隐藏 StrongBox。",
+      "sb.locked.body": "TeeKa 可以对你选中的应用隐藏 StrongBox。该功能对 Telegram 上 Najip Akar 频道和群组的成员免费开放：在 TeeKa 的 StrongBox 页中登录一次即可。",
       "sb.other.body": "TeeKa 无法在本机隐藏 StrongBox，原因见其 StrongBox 页。",
       "sb.ok.title": "StrongBox 已由 TeeKa 隐藏",
       "sb.ok.body": "TeeKa 已对其「应用」页中选中的 {n} 个应用隐藏 StrongBox，其他应用看到的仍是手机原本的状态。",
@@ -5241,6 +5243,7 @@
     if (o.HAVE !== "1") return { kind: "bad", title: "sb.title", body: "sb.bodyOld", act: "open" };
     if (o.ON !== "1") return { kind: "warn", title: "sb.off.title", body: "sb.off.body", act: "open" };
     if (o.STATE === "restart") return { kind: "warn", title: "sb.off.title", body: "sb.wait.body" };
+    if (o.STATE === "locked") return { kind: "warn", title: "sb.off.title", body: "sb.locked.body", act: "open" };
     if (o.STATE !== "active") return { kind: "warn", title: "sb.off.title", body: "sb.other.body", act: "open" };
     if (!apps) return { kind: "warn", title: "sb.off.title", body: "sb.noapps.body", act: "open" };
     return { kind: "ok", title: "sb.ok.title", body: "sb.ok.body", n: apps };
