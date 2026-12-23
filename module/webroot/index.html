@@ -1682,6 +1682,7 @@
       "lkm.own.install": "Install a file",
       "lkm.own.remove": "Remove mine",
       "lkm.own.guide": "Guide",
+      "lkm.src.kernel": "compiled into this kernel ({rel})",
       "lkm.src.builtin": "built in ({kmi})",
       "lkm.src.builtinPick": "built in ({kmi}, manual)",
       "lkm.src.made": "made from {from} ({kmi})",
@@ -2182,6 +2183,7 @@
       "lkm.own.install": "安装文件",
       "lkm.own.remove": "移除我的对象",
       "lkm.own.guide": "指南",
+      "lkm.src.kernel": "已编译进内核（{rel}）",
       "lkm.src.builtin": "内置（{kmi}）",
       "lkm.src.builtinPick": "内置（{kmi}，手动）",
       "lkm.src.made": "由 {from} 制作（{kmi}）",
@@ -4775,9 +4777,11 @@
       document.getElementById("lkmMfrToggle").checked = st.MFR_OFF !== "1";
       // the keeper follows installs and zygote restarts; a load starts it, an update can leave it stopped
       if (st.STATE === "loaded" && st.KEEP === "stopped") ksuExec("sh " + RKPVB_SH + " keep-start >/dev/null 2>&1");
-      // which object a load uses: built in for this KMI, your own (and the kernel it was built for), or none
+      // which object a load uses: built into the kernel (nothing to load), built in for this KMI, your own (and the
+      // kernel it was built for), or none
       var src = st.SRC || "none", srcEl = dyn(document.getElementById("lkmSrc"));
-      srcEl.textContent = src === "builtin" ? t(st.KMI_PICK ? "lkm.src.builtinPick" : "lkm.src.builtin", { kmi: st.KMI || "?" })
+      srcEl.textContent = src === "kernel" ? t("lkm.src.kernel", { rel: st.RELEASE || "?" })
+        : src === "builtin" ? t(st.KMI_PICK ? "lkm.src.builtinPick" : "lkm.src.builtin", { kmi: st.KMI || "?" })
         : src === "made" ? (!st.MADE_FOR || st.MADE_FOR === st.RELEASE ? t("lkm.src.made", { from: st.MADE_FROM || "?", kmi: st.KMI || "?" })
           : t("lkm.src.madeOld", { from: st.MADE_FROM || "?", "for": st.MADE_FOR, now: st.RELEASE || "?" }))
         : src === "custom" ? (st.CUSTOM_FOR === st.RELEASE ? t("lkm.src.custom", { rel: st.CUSTOM_FOR || "?" })
@@ -4785,9 +4789,10 @@
         : t("lkm.src.none", { rel: st.RELEASE || "?" });
       document.getElementById("lkmRemoveBtn").style.display = src === "custom" || src === "made" ? "" : "none";
       // GKI kernels the module has an object for: the KMI choice and "make from the boot image"; any other kernel:
-      // "build your own"; neither until the loader said which
+      // "build your own"; neither until the loader said which. A driver compiled into the kernel needs neither: there
+      // is no object to choose or build.
       document.getElementById("lkmGkiBox").style.display = st.VARIANT === "gki" ? "" : "none";
-      document.getElementById("lkmBuildBox").style.display = st.VARIANT === "non-gki" ? "" : "none";
+      document.getElementById("lkmBuildBox").style.display = st.VARIANT === "non-gki" && src !== "kernel" ? "" : "none";
       renderKmiChoice(st);
       // apps that get the patch: the picked ones installed, plus the built-in one when it is installed
       var na = (parseInt(st.APPS || "0", 10) || 0) + (st.UID && st.UID !== "none" ? 1 : 0);
